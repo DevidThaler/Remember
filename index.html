@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Remember</title>
-<meta name="claude:search" content="Persönliche App aus Kalender, To-do-Listen und Notizseiten mit deutscher Spracheingabe. Man tippt oder spricht Sätze wie „Morgen 18 Uhr Vereinssitzung“ oder legt Einträge von Hand mit Labels, Ort und Checkliste an. Dunkles Design, oben täglich wechselnde Südtiroler Berglandschaften. Ähnlich wie eine Mischung aus TimeTree, Microsoft To Do und OneNote.">
+<meta name="claude:search" content="Persönliche App aus Kalender, To-do-Listen und Notizseiten mit deutscher Spracheingabe. Man tippt oder spricht Sätze wie „Morgen 18 Uhr Vereinssitzung“ oder legt Einträge von Hand mit Labels, Ort und Checkliste an. Dunkles Design, oben täglich wechselnde Fotos Südtiroler Berglandschaften. Ähnlich wie eine Mischung aus TimeTree, Microsoft To Do und OneNote.">
 <meta name="theme-color" content="#0f1116">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -25,10 +25,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 input,select,textarea{width:100%;font-size:16px;background:var(--p2);border:1px solid #3a3f4d;border-radius:12px;padding:12px 14px;min-height:46px}
 main{padding:0 16px calc(170px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
 .top{position:relative;min-height:calc(210px + env(safe-area-inset-top));margin:0 -16px;padding:calc(18px + env(safe-area-inset-top)) 20px 60px;text-shadow:0 1px 6px #0006;color:#fff;overflow:hidden}
-.top svg{position:absolute;inset:0;width:100%;height:100%}
-.top>*{position:relative}
+.top img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.top::after{content:"";position:absolute;inset:0;background:linear-gradient(#0008,#0000 55%,#0003 80%,var(--bg))}
+.top>*{position:relative;z-index:1}.top>img{position:absolute;z-index:0}
 .top small{opacity:.95;display:block}
-.top .place{position:absolute;right:16px;bottom:34px;font-size:12px;opacity:.8}
+.top .place{position:absolute;right:12px;bottom:10px;font-size:12px;opacity:.85;color:#fff;text-decoration:none;text-align:right;line-height:1.3}
 .top h1{font-size:clamp(26px,7vw,34px);margin:4px 0}
 .view{display:none}.view.on{display:block}
 .row{display:flex;gap:12px;align-items:center;padding:10px 12px;margin-bottom:8px;background:var(--p);border-radius:14px;border-left:4px solid var(--c)}
@@ -128,11 +129,11 @@ dialog label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 <body>
 <main>
 <header class="top">
-<svg id="scene" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
+<img id="scene" alt="">
 <small id="hDate"></small>
 <h1 id="hTitle">Remember</h1>
 <small id="hSub"></small>
-<small class="place" id="hPlace"></small>
+<a class="place" id="hPlace" target="_blank" rel="noopener"></a>
 </header>
 
 <section class="view on" id="v-heute"></section>

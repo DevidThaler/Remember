@@ -1,5 +1,5 @@
 import { parse, iso, fromIso, nextDate } from './parse.js';
-import { sceneOfDay } from './scene.js';
+import { photoOfDay } from './scene.js';
 
 const $ = id => document.getElementById(id);
 const esc = x => String(x ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -110,7 +110,7 @@ function header() {
   $('hTitle').textContent = h < 11 ? 'Guten Morgen' : h < 18 ? 'Servus' : 'Guten Abend';
   const open = items.filter(i => !i.done && i.type !== 'note' && i.date && i.date <= today()).length;
   $('hSub').textContent = open ? `${open} offen für heute` : 'Heute ist alles erledigt';
-  if (sceneDay !== today()) { sceneDay = today(); const [name, svg] = sceneOfDay(fromIso(today()).getTime()); $('scene').innerHTML = svg; $('hPlace').textContent = name; }
+  if (sceneDay !== today()) { sceneDay = today(); const [src, name, by, url] = photoOfDay(fromIso(today()).getTime()); $('scene').src = src; $('hPlace').href = url; $('hPlace').innerHTML = `${esc(name)}<br><small>Foto: ${esc(by)}</small>`; }
 }
 
 function vHeute() {
