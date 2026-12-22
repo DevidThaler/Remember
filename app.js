@@ -59,11 +59,11 @@ function listen() {
   if (!SR) { $('q').focus(); toast('Kein Mikro im Browser – nutz das Mikro der Tastatur'); return; }
   if (rec) { rec.stop(); return; }
   rec = new SR(); rec.lang = 'de-DE'; rec.interimResults = true;
-  $('mic').classList.add('live');
+  document.body.classList.add('listening');
   let final = '';
   rec.onresult = e => { final = [...e.results].map(x => x[0].transcript).join(' '); $('q').value = final; preview(); };
   rec.onerror = e => toast(e.error === 'not-allowed' ? 'Mikrofon nicht erlaubt' : 'Nicht verstanden');
-  rec.onend = () => { $('mic').classList.remove('live'); rec = null; if (final) submit(final); };
+  rec.onend = () => { document.body.classList.remove('listening'); rec = null; if (final) submit(final); };
   rec.start();
 }
 $('mic').addEventListener('click', listen);
@@ -107,10 +107,112 @@ let sceneDay = '';
 function header() {
   const now = new Date(), h = now.getHours();
   $('hDate').textContent = now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
-  $('hTitle').textContent = h < 11 ? 'Guten Morgen' : h < 18 ? 'Servus' : 'Guten Abend';
-  const open = items.filter(i => !i.done && i.type !== 'note' && i.date && i.date <= today()).length;
-  $('hSub').textContent = open ? `${open} offen für heute` : 'Heute ist alles erledigt';
+  $('hDate').textContent = '// ' + $('hDate').textContent;
+  const open = dueCount();
+  if (view === 'netz') {
+    $('hTitle').innerHTML = esc(h < 11 ? 'Guten Morgen' : h < 18 ? 'Servus' : 'Guten Abend') + '<span class="cur" aria-hidden="true"></span>';
+    $('hSub').textContent = open ? `${open} offen für heute` : 'heute ist alles erledigt';
+  } else {
+    $('hTitle').textContent = TITLES[view] || 'Remember';
+    $('hSub').textContent = '~/' + ({ heute: 'to-dos', listen: 'notizen', mehr: 'einstellungen' }[view] || view);
+  }
   if (sceneDay !== today()) { sceneDay = today(); const [src, name, by, url] = photoOfDay(fromIso(today()).getTime()); $('scene').src = src; $('hPlace').href = url; $('hPlace').innerHTML = `${esc(name)}<br><small>Foto: ${esc(by)}</small>`; }
+}
+
+const TITLES = { heute: 'To-dos', kalender: 'Kalender', listen: 'Notizen & Listen', alle: 'Alles', mehr: 'Einstellungen', erinnerungen: 'Erinnerungen' };
+const dueCount = () => items.filter(i => !i.done && i.type !== 'note' && i.date && i.date <= today()).length;
+
+/* ---------- Netz: Startseite mit Kugeln ---------- */
+const SVG = d => `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const IC = {
+  kalender: SVG('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+  heute: SVG('<circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.2l2.4 2.4 5-5"/>'),
+  listen: SVG('<path d="M6 3.5h9l4 4v13H6z"/><path d="M15 3.5v4h4M9 12h7M9 16h5"/>'),
+  erinnerungen: SVG('<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/>'),
+  alle: SVG('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),
+  liste: SVG('<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>'),
+  plus: SVG('<path d="M12 5v14M5 12h14"/>')
+};
+const CORE = [['kalender', 'kalender'], ['heute', 'to-dos'], ['listen', 'notizen'], ['erinnerungen', 'erinnerungen']];
+const MAXPINS = 3; // zusätzliche Punkte im Netz
+cfg.pins ||= [];
+const remSoon = () => { const now = Date.now(), end = new Date(); end.setHours(23, 59, 59); return items.filter(i => { const at = remindAt(i); return !i.done && at && at > now && at <= end; }).length; };
+function nodeCount(v) {
+  const t = today();
+  if (v === 'kalender') return items.filter(i => !i.done && i.type === 'event' && i.date === t).length;
+  if (v === 'heute') return dueCount() + items.filter(i => !i.done && !i.date && !i.lid && i.type !== 'note').length;
+  if (v === 'listen') return items.filter(i => i.type === 'note').length;
+  if (v === 'erinnerungen') return remSoon();
+  if (v === 'alle') return 0;
+  if (v.startsWith('list:')) return items.filter(i => i.lid === v.slice(5) && !i.done).length;
+  return 0;
+}
+function vNetz() {
+  const net = $('net'), w = net.clientWidth, h = net.clientHeight;
+  if (!w || !h) return;
+  // Alle Punkte gleichmäßig auf einer Ellipse, die die freie Fläche ausnutzt; das + kommt zuletzt.
+  const cx = w / 2, cy = h / 2, rx = w / 2 - 52, ry = Math.min(h / 2 - 74, rx * 1.7);
+  const pins = cfg.pins.filter(p => p === 'alle' || lists.some(l => 'list:' + l.id === p)).slice(0, MAXPINS);
+  const raw = [
+    ...CORE.map(([v, label]) => ({ v, label, s: 74 })),
+    ...pins.map(p => ({ v: p, label: p === 'alle' ? 'alles' : lname(p.slice(5)).toLowerCase(), s: 60, ico: p === 'alle' ? IC.alle : IC.liste })),
+    { v: 'pin', label: '', s: 48, add: true }
+  ];
+  const N = raw.length, start = -90 - 180 / N;
+  const nodes = raw.map((o, k) => { const a = (start + k * 360 / N) * Math.PI / 180; return { ...o, at: [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry], d: o.s < 70 ? 1.8 : 1.4, dl: -k * 1.3 }; });
+  const n = dueCount();
+  const cs = Math.round(Math.min(150, w * .38));
+  // Linien nur zwischen den Kreisrändern, damit sie nicht durchs Glas scheinen.
+  const wire = (o, cls = '') => { const [x, y] = o.at, L = Math.hypot(x - cx, y - cy), a = cs / 2 / L, b = 1 - o.s / 2 / L;
+    return `<line x1="${cx + (x - cx) * a}" y1="${cy + (y - cy) * a}" x2="${cx + (x - cx) * b}" y2="${cy + (y - cy) * b}"${cls ? ` class="${cls}"` : ''}/>`; };
+  net.innerHTML = `<svg class="wires" aria-hidden="true">${nodes.map(o => o.add ? wire(o, 'dash') : wire(o) + wire(o, 'flow')).join('')}</svg>` +
+    nodes.map(o => {
+      const c = o.add ? 0 : nodeCount(o.v);
+      const lbl = o.add ? 'Weiteren Bereich ins Netz hängen' : `${o.label}${c ? ', ' + c : ''}`;
+      return `<button class="orb${o.add ? ' add' : ''}${o.at[1] < cy - 20 ? ' up' : ''}" data-go="${esc(o.v)}" aria-label="${esc(lbl)}" style="--x:${o.at[0]}px;--y:${o.at[1]}px;--s:${o.s}px;--d:${o.d};--dl:${o.dl || 0}s">
+        <span class="ball">${o.add ? IC.plus : o.ico || IC[o.v]}${c ? `<i>${c > 99 ? '99+' : c}</i>` : ''}</span>${o.label ? `<b>${esc(o.label)}</b>` : ''}</button>`;
+    }).join('') +
+    `<button class="orb core" id="core" aria-label="${n} offen für heute. Antippen zum Sprechen" style="--x:${cx}px;--y:${cy}px;--s:${cs}px;--d:.6">
+      <span class="ball"><span><strong>${n}</strong><em>heute</em><small>tippen · sprechen</small></span></span></button>`;
+}
+$('net').addEventListener('click', e => {
+  if (e.target.closest('#core')) return listen();
+  const b = e.target.closest('[data-go]'); if (!b) return;
+  const v = b.dataset.go;
+  if (v === 'pin') return openPins();
+  if (v.startsWith('list:')) { openList = v.slice(5); return go('listen'); }
+  if (v === 'listen') openList = null;
+  go(v);
+});
+// Leichte Tiefe: Kugeln folgen Finger, Maus oder Neigung des Handys.
+const tilt = (x, y) => { const n = $('net'); n.style.setProperty('--px', x.toFixed(1)); n.style.setProperty('--py', y.toFixed(1)); };
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  $('net').addEventListener('pointermove', e => { const r = $('net').getBoundingClientRect(); tilt(((e.clientX - r.left) / r.width - .5) * 8, ((e.clientY - r.top) / r.height - .5) * 8); });
+  $('net').addEventListener('pointerleave', () => tilt(0, 0));
+  addEventListener('deviceorientation', e => { if (view === 'netz' && e.gamma != null) tilt(Math.max(-1, Math.min(1, e.gamma / 30)) * 6, Math.max(-1, Math.min(1, (e.beta - 45) / 30)) * 6); });
+}
+addEventListener('resize', () => { if (view === 'netz') vNetz(); });
+
+function openPins() {
+  const opts = [['alle', 'Alles & Suche'], ...lists.map(l => ['list:' + l.id, 'Liste: ' + l.name])];
+  $('pinList').innerHTML = opts.map(([id, name]) => `<label class="chk" style="padding:4px 20px"><input type="checkbox" value="${esc(id)}"${cfg.pins.includes(id) ? ' checked' : ''}><span>${esc(name)}</span></label>`).join('') +
+    `<p style="padding:0 20px;color:var(--mut);font-size:14px">Bis zu ${MAXPINS} Punkte. Neue Listen legst du unter Notizen an.</p>`;
+  $('pinDlg').showModal();
+}
+$('pinList').addEventListener('change', e => {
+  const on = [...$('pinList').querySelectorAll('input:checked')];
+  if (on.length > MAXPINS) { e.target.checked = false; toast(`Höchstens ${MAXPINS} zusätzliche Punkte`); return; }
+  cfg.pins = on.map(x => x.value); saveCfg(); vNetz();
+});
+$('pinOk').addEventListener('click', () => $('pinDlg').close());
+
+function vErinnerungen() {
+  const now = Date.now(), all = items.map(it => ({ it, at: remindAt(it) })).filter(x => x.at && !x.it.done).sort((a, b) => a.at - b.at);
+  const when = at => new Date(at).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const block = arr => arr.length ? arr.map(({ it, at }) => `<div style="font:400 11px var(--mono);color:var(--a2);margin:0 0 4px 4px">→ ${esc(when(at))}</div>${row(it, true)}`).join('') : '';
+  const next = all.filter(x => x.at > now), past = all.filter(x => x.at <= now && x.at > now - 864e5);
+  $('v-erinnerungen').innerHTML = `<h2>Kommend</h2>${block(next) || '<div class="empty">Keine Erinnerungen geplant. Sag z. B. „Erinnere mich morgen um 8 an Material“.</div>'}` +
+    (past.length ? `<h2>Letzte 24 Stunden</h2>${block(past)}` : '');
 }
 
 function vHeute() {
@@ -159,20 +261,24 @@ function vAlle() {
 $('filters').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { filter = b.dataset.f; vAlle(); } });
 $('search').addEventListener('input', vAlle);
 
-let view = 'heute';
+let view = 'netz';
 function show(v) {
   view = v;
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  render();
+  document.body.classList.toggle('sub', v !== 'netz');
+  scrollTo(0, 0); render();
 }
-$('tabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) show(b.dataset.v); });
+// Vom Netz aus einen Schritt in den Verlauf, damit die Zurück-Taste von Android wieder ins Netz führt.
+function go(v) { if (v === view) return; if (view === 'netz') history.pushState({ v }, ''); else history.replaceState({ v }, ''); show(v); }
+addEventListener('popstate', e => show(e.state?.v || 'netz'));
+$('back').addEventListener('click', () => history.state?.v ? history.back() : show('netz'));
+document.querySelector('.top').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) go(b.dataset.v); });
 let openList = null;
 const ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>';
 function vListen() {
   const l = lists.find(x => x.id === openList);
   if (!l) {
-    $('v-listen').innerHTML = '<h2>Meine Listen</h2>' + lists.map(l => `<button class="lst" data-ol="${esc(l.id)}">${ICO}<span>${esc(l.name)}</span><em>${items.filter(i => i.lid === l.id && !i.done).length || ''}</em></button>`).join('') +
+    $('v-listen').innerHTML = `<h2>Notizen</h2>${list(items.filter(i => i.type === 'note').sort((a, b) => b.created - a.created), true, 'Noch keine Notizen. Sag z. B. „Notiz: Maße Küche 3,40 m“.')}` + '<h2>Meine Listen</h2>' + lists.map(l => `<button class="lst" data-ol="${esc(l.id)}">${ICO}<span>${esc(l.name)}</span><em>${items.filter(i => i.lid === l.id && !i.done).length || ''}</em></button>`).join('') +
       '<form class="addl" id="nlForm"><input id="nlName" placeholder="Neue Liste" aria-label="Neue Liste" autocomplete="off"><button aria-label="Liste anlegen">+</button></form>';
     return;
   }
@@ -199,7 +305,7 @@ $('v-listen').addEventListener('submit', e => {
 });
 $('v-listen').addEventListener('input', e => { if (e.target.id === 'page') { lists.find(x => x.id === openList).page = e.target.value; saveLists(); } });
 
-function render() { header(); ({ heute: vHeute, kalender: vKalender, listen: vListen, alle: vAlle })[view]?.(); }
+function render() { header(); ({ netz: vNetz, heute: vHeute, kalender: vKalender, listen: vListen, alle: vAlle, erinnerungen: vErinnerungen })[view]?.(); }
 setInterval(header, 60000);
 
 /* ---------- Erinnerungen ---------- */
