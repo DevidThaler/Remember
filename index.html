@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Remember</title>
+<meta name="theme-color" content="#0f1116">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0f1116;--p:#191c24;--p2:#232733;--ink:#f3f1ee;--mut:#a9adb8;--a:#ff5e57;--a2:#ff9a5c;--Arbeit:#4d7cff;--Verein:#ff6b4a;--Gemeinsam:#ff4fa0;--Privat:#ffc23d}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2{font-family:Sora,Inter,sans-serif;line-height:1.1;margin:0}
+h2{font-size:15px;color:var(--mut);font-weight:600;margin:22px 0 10px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:var(--p2);border-radius:12px;min-height:44px;padding:0 14px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--a2);outline-offset:2px}
+input,select,textarea{width:100%;font-size:16px;background:var(--p2);border:1px solid #3a3f4d;border-radius:12px;padding:12px 14px;min-height:46px}
+main{padding:0 16px calc(170px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
+.top{position:relative;margin:0 -16px;padding:calc(18px + env(safe-area-inset-top)) 20px 34px;color:#fff;overflow:hidden}
+.top svg{position:absolute;inset:0;width:100%;height:100%}
+.top>*{position:relative}
+.top small{opacity:.9}
+.top h1{font-size:clamp(26px,7vw,34px);margin:4px 0}
+.view{display:none}.view.on{display:block}
+.row{display:flex;gap:12px;align-items:center;padding:10px 12px;margin-bottom:8px;background:var(--p);border-radius:14px;border-left:4px solid var(--c)}
+.ck{width:28px;height:28px;border-radius:9px;border:2px solid var(--c);background:none;flex:none;min-height:0;padding:0;display:grid;place-items:center}
+.done .ck{background:var(--c)}.done .tt{text-decoration:line-through;opacity:.5}
+.tt{flex:1;cursor:pointer}
+.tt small{display:block;color:var(--mut);font-size:13px}
+.prio{color:var(--a);font-weight:700;margin-right:4px}
+.time{font-weight:600;font-size:14px;color:var(--mut);white-space:nowrap}
+.empty{color:var(--mut);padding:14px;background:var(--p);border-radius:14px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.chips button{flex:none;border-radius:99px;font-size:14px;min-height:40px}
+.chips button.on{background:var(--ink);color:#111}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:6px}
+/* Kalender */
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.cal b{font-size:13px;color:var(--mut);font-weight:500}
+.cal button{padding:6px 0;min-height:52px;border-radius:12px;background:var(--p);display:flex;flex-direction:column;align-items:center;gap:4px}
+.cal button.out{opacity:.35}.cal button.today{box-shadow:inset 0 0 0 2px var(--a2)}.cal button.sel{background:var(--ink);color:#111}
+.cal i{display:flex;gap:2px;height:6px}.cal i span{width:6px;height:6px;border-radius:50%;background:var(--c)}
+.calhead{display:flex;align-items:center;justify-content:space-between;margin:18px 0 10px}
+.calhead h1{font-size:22px}
+/* Eingabe */
+.dock{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(transparent,var(--bg) 22%);padding:16px 12px calc(8px + env(safe-area-inset-bottom));z-index:5}
+.dock>div{max-width:720px;margin:0 auto}
+.add{display:flex;gap:8px;align-items:center}
+.add input{border-radius:99px;padding-left:18px}
+.mic{width:52px;height:52px;border-radius:50%;flex:none;background:linear-gradient(135deg,var(--a),var(--a2));display:grid;place-items:center;padding:0}
+.mic.live{animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.1)}}
+@media(prefers-reduced-motion:reduce){.mic.live{animation:none;outline:3px solid #fff}}
+.prev{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;font-size:13px}
+.prev span{background:var(--p2);border-radius:99px;padding:4px 10px}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:8px}
+.tabs button{background:none;font-size:13px;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0}
+.tabs button.on{color:var(--ink)}
+.tabs svg{width:22px;height:22px}
+/* Dialog */
+dialog{border:0;border-radius:22px;background:var(--p);color:var(--ink);width:min(520px,calc(100% - 24px));padding:20px}
+dialog::backdrop{background:#000a}
+dialog label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.acts .pri{background:linear-gradient(135deg,var(--a),var(--a2));color:#111;font-weight:600}
+.acts .del{margin-right:auto;color:var(--a)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(180px + env(safe-area-inset-bottom));background:var(--ink);color:#111;border-radius:99px;padding:8px 8px 8px 18px;display:none;gap:10px;align-items:center;z-index:9;max-width:calc(100% - 24px)}
+.toast.on{display:flex}.toast button{background:#111;color:#fff;min-height:36px;border-radius:99px}
+.set{background:var(--p);border-radius:16px;padding:16px;margin-bottom:12px}
+.set p{margin:6px 0 0;color:var(--mut);font-size:14px}
+.set .acts{margin-top:12px}
+</style>
+</head>
+<body>
+<main>
+<header class="top">
+<svg viewBox="0 0 400 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5e57"/><stop offset="1" stop-color="#ff9a5c"/></linearGradient>
+<linearGradient id="rock" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd0b8"/><stop offset="1" stop-color="#e86a62"/></linearGradient></defs>
+<rect width="400" height="170" fill="url(#sky)"/>
+<path d="M0 150 L50 98 L78 112 L118 62 L140 80 L160 52 L188 92 L220 70 L256 108 L298 58 L328 88 L362 74 L400 104 L400 170 L0 170Z" fill="url(#rock)" opacity=".75"/>
+<path d="M118 62 L140 80 L130 150 L100 150Z M298 58 L328 88 L313 150 L283 150Z" fill="#c4474a" opacity=".45"/>
+<path d="M0 170 L0 145 C75 125 140 155 212 137 C288 121 350 143 400 131 L400 170Z" fill="#0f1116"/>
+</svg>
+<small id="hDate"></small>
+<h1 id="hTitle">Remember</h1>
+<small id="hSub"></small>
+</header>
+
+<section class="view on" id="v-heute"></section>
+
+<section class="view" id="v-kalender">
+<div class="calhead"><button id="prevM" aria-label="Voriger Monat">‹</button><h1 id="mName"></h1><button id="nextM" aria-label="Nächster Monat">›</button></div>
+<div class="cal" id="cal"></div>
+<h2 id="selName"></h2>
+<div id="selList"></div>
+</section>
+
+<section class="view" id="v-alle">
+<h2>Suchen</h2>
+<input id="search" type="search" placeholder="Aufgaben, Termine, Notizen" autocomplete="off">
+<h2>Filter</h2>
+<div class="chips" id="filters"></div>
+<div id="allList" style="margin-top:12px"></div>
+</section>
+
+<section class="view" id="v-mehr">
+<h2>Feierabend</h2>
+<div class="set"><label for="endTime">Normales Arbeitsende</label><input id="endTime" type="time" value="18:00"><p>Für den Countdown in der Heute-Ansicht.</p></div>
+<h2>Claude-Fallback</h2>
+<div class="set">
+<label for="apiKey">Claude-API-Schlüssel</label>
+<input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-…">
+<p>Wird nur genutzt, wenn der eingebaute Parser einen Satz nicht sicher versteht. Der Schlüssel bleibt auf diesem Gerät. Setz in der Claude Console ein Ausgabelimit.</p>
+<div class="acts"><button id="saveKey">Speichern</button><button id="testKey">Testen</button></div>
+<p id="keyState"></p>
+</div>
+<h2>Sicherung</h2>
+<div class="set"><p style="margin:0">Deine Einträge liegen auf diesem Gerät. Exportiere ab und zu eine Sicherung.</p>
+<div class="acts"><button id="exp">Exportieren</button><button id="impBtn">Importieren</button><input id="imp" type="file" accept="application/json" hidden></div></div>
+<h2>Installieren</h2>
+<div class="set"><p style="margin:0">Android: Chrome-Menü → „App installieren“. iPhone: Safari → Teilen → „Zum Home-Bildschirm“. Danach: lange auf das Icon drücken für „Neue Aufgabe“ und „Sprechen“.</p>
+<div class="acts"><button id="install" hidden>Jetzt installieren</button></div></div>
+</section>
+</main>
+
+<div class="dock"><div>
+<div class="prev" id="prev" aria-live="polite"></div>
+<form class="add" id="addForm">
+<input id="q" placeholder="Sag oder schreib was …" autocomplete="off" enterkeyhint="done" aria-label="Neuer Eintrag">
+<button type="button" class="mic" id="mic" aria-label="Spracheingabe"><svg width="24" height="24" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0012 0h-2a4 4 0 01-8 0zM11 18h2v3h-2z"/></svg></button>
+</form>
+<nav class="tabs" id="tabs">
+<button data-v="heute" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12l9-8 9 8M5 10v10h14V10"/></svg>Heute</button>
+<button data-v="kalender"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Kalender</button>
+<button data-v="alle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Alles</button>
+<button data-v="mehr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Mehr</button>
+</nav>
+</div></div>
+
+<div class="toast" id="toast" role="status"><span id="toastT"></span><button id="toastB">Rückgängig</button></div>
+
+<dialog id="dlg">
+<form method="dialog" id="edit">
+<h1 style="font-size:22px">Eintrag</h1>
+<label for="eTitle">Titel</label><input id="eTitle" required>
+<div class="two">
+<div><label for="eType">Art</label><select id="eType"><option value="task">Aufgabe</option><option value="event">Termin</option><option value="note">Notiz</option></select></div>
+<div><label for="eArea">Bereich</label><select id="eArea"><option>Arbeit</option><option>Verein</option><option>Gemeinsam</option><option>Privat</option></select></div>
+<div><label for="eDate">Datum</label><input id="eDate" type="date"></div>
+<div><label for="eTime">Uhrzeit</label><input id="eTime" type="time"></div>
+<div><label for="eRep">Wiederholung</label><select id="eRep"><option value="">keine</option><option>täglich</option><option>wöchentlich</option><option>monatlich</option></select></div>
+<div><label for="ePrio">Priorität</label><select id="ePrio"><option value="">normal</option><option value="1">hoch</option></select></div>
+</div>
+<label for="eNotes">Notizen</label><textarea id="eNotes" rows="3"></textarea>
+<div class="acts">
+<button type="button" class="del" id="eDel">Löschen</button>
+<button type="button" id="eShare">Teilen / Kalender</button>
+<button value="cancel" formnovalidate>Abbrechen</button>
+<button value="ok" class="pri">Speichern</button>
+</div>
+</form>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

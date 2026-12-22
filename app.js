@@ -1,0 +1,239 @@
+import { parse, iso, fromIso, nextDate } from './parse.js';
+
+const $ = id => document.getElementById(id);
+const esc = x => String(x ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const AREAS = ['Arbeit', 'Verein', 'Gemeinsam', 'Privat'];
+
+// shortcut: Daten nur in localStorage dieses Geräts; für den geteilten Bereich mit der Freundin auf Supabase-Sync umstellen.
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = () => { try { localStorage.setItem('remember.items', JSON.stringify(items)); } catch { toast('Speichern fehlgeschlagen – Sicherung exportieren!'); } };
+let items = load('remember.items', []);
+let cfg = load('remember.cfg', { end: '18:00', key: '' });
+const saveCfg = () => { try { localStorage.setItem('remember.cfg', JSON.stringify(cfg)); } catch {} };
+
+const today = () => iso(new Date());
+const fmtDay = (s, o = { weekday: 'long', day: 'numeric', month: 'long' }) => fromIso(s).toLocaleDateString('de-DE', o);
+
+/* ---------- Anlegen ---------- */
+function add(r, raw) {
+  const it = { id: crypto.randomUUID(), title: r.title || raw, type: r.type, date: r.date, time: r.time, rep: r.rep, area: r.area, prio: r.prio, shared: r.shared, done: false, notes: '', created: Date.now() };
+  items.push(it); save(); render();
+  toast((r.viaClaude ? 'Claude: ' : '') + `„${it.title}“ ${it.date ? 'am ' + fmtDay(it.date, { weekday: 'short', day: 'numeric', month: 'short' }) : 'gespeichert'}`, () => { items = items.filter(x => x.id !== it.id); save(); render(); });
+}
+
+async function submit(text) {
+  text = text.trim(); if (!text) return;
+  let r = parse(text);
+  if (!r.sure && cfg.key) {
+    $('prev').innerHTML = '<span>Claude denkt nach …</span>';
+    try { r = await (await import('./claude.js')).askClaude(text, cfg.key, today()); }
+    catch (e) { toast('Claude nicht erreichbar, Regel-Parser genutzt'); console.warn(e); }
+  }
+  add(r, text);
+  $('q').value = ''; preview();
+}
+
+function preview() {
+  const v = $('q').value.trim();
+  if (!v) { $('prev').innerHTML = ''; return; }
+  const r = parse(v);
+  const bits = [{ task: 'Aufgabe', event: 'Termin', note: 'Notiz' }[r.type], r.date && fmtDay(r.date, { weekday: 'short', day: 'numeric', month: 'short' }), r.time, r.rep, r.area, r.prio && 'wichtig', !r.sure && (cfg.key ? 'Claude hilft' : 'unsicher')].filter(Boolean);
+  $('prev').innerHTML = bits.map(b => `<span>${esc(b)}</span>`).join('');
+}
+
+$('addForm').addEventListener('submit', e => { e.preventDefault(); submit($('q').value); });
+$('q').addEventListener('input', preview);
+
+/* ---------- Sprache ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+function listen() {
+  if (!SR) { $('q').focus(); toast('Kein Mikro im Browser – nutz das Mikro der Tastatur'); return; }
+  if (rec) { rec.stop(); return; }
+  rec = new SR(); rec.lang = 'de-DE'; rec.interimResults = true;
+  $('mic').classList.add('live');
+  let final = '';
+  rec.onresult = e => { final = [...e.results].map(x => x[0].transcript).join(' '); $('q').value = final; preview(); };
+  rec.onerror = e => toast(e.error === 'not-allowed' ? 'Mikrofon nicht erlaubt' : 'Nicht verstanden');
+  rec.onend = () => { $('mic').classList.remove('live'); rec = null; if (final) submit(final); };
+  rec.start();
+}
+$('mic').addEventListener('click', listen);
+
+/* ---------- Toast mit Rückgängig ---------- */
+let undoFn = null, tmr;
+function toast(t, undo) {
+  undoFn = undo; $('toastT').textContent = t; $('toastB').hidden = !undo;
+  $('toast').classList.add('on'); clearTimeout(tmr); tmr = setTimeout(() => $('toast').classList.remove('on'), 5000);
+}
+$('toastB').addEventListener('click', () => { undoFn?.(); undoFn = null; $('toast').classList.remove('on'); });
+
+/* ---------- Zeilen ---------- */
+function row(it, showDate) {
+  const sub = [showDate && it.date && fmtDay(it.date, { weekday: 'short', day: 'numeric', month: 'short' }), it.rep, it.type === 'note' && 'Notiz', it.notes && it.notes.slice(0, 40)].filter(Boolean).join(' · ');
+  return `<div class="row${it.done ? ' done' : ''}" style="--c:var(--${it.area})">
+    ${it.type === 'note' ? '<span class="dot"></span>' : `<button class="ck" data-ck="${it.id}" aria-label="Erledigt: ${esc(it.title)}">${it.done ? '✓' : ''}</button>`}
+    <div class="tt" data-ed="${it.id}" role="button" tabindex="0">${it.prio ? '<span class="prio">!</span>' : ''}${esc(it.title)}${sub ? `<small>${esc(sub)}</small>` : ''}</div>
+    ${it.time ? `<span class="time">${esc(it.time)}</span>` : ''}</div>`;
+}
+const list = (arr, showDate, empty = 'Nichts hier.') => arr.length ? arr.map(i => row(i, showDate)).join('') : `<div class="empty">${empty}</div>`;
+const sortT = (a, b) => (a.date || '9').localeCompare(b.date || '9') || (a.time || '99').localeCompare(b.time || '99') || b.prio - a.prio;
+
+document.addEventListener('click', e => {
+  const ck = e.target.closest('[data-ck]'), ed = e.target.closest('[data-ed]');
+  if (ck) toggle(ck.dataset.ck); else if (ed) openEdit(ed.dataset.ed);
+});
+document.addEventListener('keydown', e => { const ed = e.target.closest?.('[data-ed]'); if (ed && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openEdit(ed.dataset.ed); } });
+
+function toggle(id) {
+  const it = items.find(x => x.id === id); if (!it) return;
+  const before = { ...it };
+  if (!it.done && it.rep && it.date) { it.date = nextDate(it.date, it.rep); toast(`Nächstes Mal: ${fmtDay(it.date)}`, () => { Object.assign(it, before); save(); render(); }); }
+  else { it.done = !it.done; it.doneAt = Date.now(); if (it.done) toast('Erledigt', () => { Object.assign(it, before); save(); render(); }); }
+  save(); render();
+}
+
+/* ---------- Ansichten ---------- */
+function header() {
+  const now = new Date();
+  $('hDate').textContent = now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  const [h, m] = (cfg.end || '18:00').split(':').map(Number);
+  const left = (h * 60 + m) - (now.getHours() * 60 + now.getMinutes());
+  const weekend = now.getDay() === 0 || now.getDay() === 6;
+  $('hTitle').textContent = weekend ? 'Wochenende' : left > 0 ? `Feierabend in ${Math.floor(left / 60)} h ${String(left % 60).padStart(2, '0')}` : 'Feierabend';
+  const open = items.filter(i => !i.done && i.type !== 'note' && i.date && i.date <= today()).length;
+  $('hSub').textContent = open ? `${open} offen für heute` : 'Heute ist alles erledigt';
+}
+
+function vHeute() {
+  const t = today(), act = items.filter(i => i.type !== 'note');
+  const late = act.filter(i => !i.done && i.date && i.date < t).sort(sortT);
+  const now = act.filter(i => i.date === t && (!i.done || i.doneAt > Date.now() - 864e5)).sort(sortT);
+  const inbox = items.filter(i => !i.done && !i.date && i.type !== 'note').sort((a, b) => b.prio - a.prio || b.created - a.created);
+  const week = act.filter(i => !i.done && i.date > t && i.date <= iso(new Date(Date.now() + 7 * 864e5))).sort(sortT);
+  $('v-heute').innerHTML =
+    (late.length ? `<h2>Überfällig</h2>${list(late, true)}` : '') +
+    `<h2>Heute</h2>${list(now, false, 'Frei. Sag einfach, was ansteht.')}` +
+    `<h2>Ohne Datum</h2>${list(inbox, false, 'Keine offenen Aufgaben ohne Datum.')}` +
+    `<h2>Nächste 7 Tage</h2>${list(week, true, 'Noch nichts geplant.')}`;
+}
+
+let month = new Date(); month.setDate(1);
+let sel = today();
+function vKalender() {
+  $('mName').textContent = month.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+  const first = new Date(month), start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
+  const byDay = {}; items.forEach(i => { if (i.date && !i.done) (byDay[i.date] ||= []).push(i); });
+  let h = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(d => `<b>${d}</b>`).join('');
+  for (let k = 0; k < 42; k++) {
+    const d = new Date(start); d.setDate(start.getDate() + k); const s = iso(d);
+    const dots = (byDay[s] || []).slice(0, 4).map(i => `<span style="--c:var(--${i.area})"></span>`).join('');
+    h += `<button data-day="${s}" class="${d.getMonth() !== month.getMonth() ? 'out ' : ''}${s === today() ? 'today ' : ''}${s === sel ? 'sel' : ''}" aria-label="${fmtDay(s)}">${d.getDate()}<i>${dots}</i></button>`;
+  }
+  $('cal').innerHTML = h;
+  $('selName').textContent = fmtDay(sel);
+  $('selList').innerHTML = list(items.filter(i => i.date === sel).sort(sortT), false, 'Nichts eingetragen.');
+}
+$('cal').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b) { sel = b.dataset.day; vKalender(); } });
+$('prevM').addEventListener('click', () => { month.setMonth(month.getMonth() - 1); vKalender(); });
+$('nextM').addEventListener('click', () => { month.setMonth(month.getMonth() + 1); vKalender(); });
+
+let filter = 'Offen';
+const FILTERS = ['Offen', ...AREAS, 'Notizen', 'Erledigt'];
+function vAlle() {
+  $('filters').innerHTML = FILTERS.map(f => `<button data-f="${f}" class="${f === filter ? 'on' : ''}">${AREAS.includes(f) ? `<span class="dot" style="--c:var(--${f})"></span>` : ''}${f}</button>`).join('');
+  const s = $('search').value.toLowerCase();
+  const arr = items.filter(i =>
+    (filter === 'Erledigt' ? i.done : filter === 'Notizen' ? i.type === 'note' : !i.done && (filter === 'Offen' || i.area === filter)) &&
+    (!s || (i.title + ' ' + i.notes).toLowerCase().includes(s))).sort(sortT);
+  $('allList').innerHTML = list(arr, true);
+}
+$('filters').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { filter = b.dataset.f; vAlle(); } });
+$('search').addEventListener('input', vAlle);
+
+let view = 'heute';
+function show(v) {
+  view = v;
+  document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  render();
+}
+$('tabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) show(b.dataset.v); });
+function render() { header(); ({ heute: vHeute, kalender: vKalender, alle: vAlle })[view]?.(); }
+setInterval(header, 60000);
+
+/* ---------- Bearbeiten ---------- */
+let cur = null;
+function openEdit(id) {
+  cur = items.find(x => x.id === id); if (!cur) return;
+  $('eTitle').value = cur.title; $('eType').value = cur.type; $('eArea').value = cur.area;
+  $('eDate').value = cur.date || ''; $('eTime').value = cur.time || ''; $('eRep').value = cur.rep || '';
+  $('ePrio').value = cur.prio ? '1' : ''; $('eNotes').value = cur.notes || '';
+  $('dlg').showModal();
+}
+$('dlg').addEventListener('close', () => {
+  if ($('dlg').returnValue !== 'ok' || !cur) return;
+  Object.assign(cur, { title: $('eTitle').value.trim() || cur.title, type: $('eType').value, area: $('eArea').value, date: $('eDate').value || null, time: $('eTime').value || null, rep: $('eRep').value || null, prio: !!$('ePrio').value, notes: $('eNotes').value, shared: $('eArea').value === 'Gemeinsam' });
+  save(); render();
+});
+$('eDel').addEventListener('click', () => {
+  const it = cur, idx = items.indexOf(it);
+  items.splice(idx, 1); save(); $('dlg').close(); render();
+  toast('Gelöscht', () => { items.splice(idx, 0, it); save(); render(); });
+});
+
+// TimeTree hat keine offene Schnittstelle: wir bieten Text + .ics über das Teilen-Menü an.
+function ics(it) {
+  const d = (it.date || today()).replace(/-/g, ''), t = (it.time || '').replace(':', '');
+  const dt = t ? `DTSTART:${d}T${t}00` : `DTSTART;VALUE=DATE:${d}`;
+  const rr = { täglich: 'DAILY', wöchentlich: 'WEEKLY', monatlich: 'MONTHLY' }[it.rep];
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Remember//DE', 'BEGIN:VEVENT', `UID:${it.id}@remember`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, dt, rr ? `RRULE:FREQ=${rr}` : '', `SUMMARY:${it.title.replace(/[,;\\]/g, m => '\\' + m)}`, 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
+}
+$('eShare').addEventListener('click', async () => {
+  const it = cur, text = `${it.title}${it.date ? ' – ' + fmtDay(it.date) : ''}${it.time ? ', ' + it.time + ' Uhr' : ''}`;
+  const file = new File([ics(it)], 'termin.ics', { type: 'text/calendar' });
+  try {
+    if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: it.title, text });
+    else if (navigator.share) await navigator.share({ title: it.title, text });
+    else { await navigator.clipboard.writeText(text); toast('Text kopiert'); }
+  } catch (e) { if (e.name !== 'AbortError') toast('Teilen nicht möglich'); }
+});
+
+/* ---------- Einstellungen ---------- */
+$('endTime').value = cfg.end;
+$('endTime').addEventListener('change', () => { cfg.end = $('endTime').value || '18:00'; saveCfg(); header(); });
+$('keyState').textContent = cfg.key ? 'Schlüssel gespeichert.' : 'Kein Schlüssel – nur Regel-Parser aktiv.';
+$('saveKey').addEventListener('click', () => { cfg.key = $('apiKey').value.trim() || cfg.key; $('apiKey').value = ''; saveCfg(); $('keyState').textContent = cfg.key ? 'Schlüssel gespeichert.' : 'Kein Schlüssel.'; });
+$('testKey').addEventListener('click', async () => {
+  const k = $('apiKey').value.trim() || cfg.key; if (!k) { $('keyState').textContent = 'Erst Schlüssel eintragen.'; return; }
+  $('keyState').textContent = 'Teste …';
+  try { const r = await (await import('./claude.js')).askClaude('nächsten Dienstag nach der Arbeit Reifen wechseln lassen', k, today()); $('keyState').textContent = `Funktioniert: „${r.title}“, ${r.date || 'ohne Datum'}`; }
+  catch (e) { $('keyState').textContent = 'Fehler: ' + (e.message || e); }
+});
+$('exp').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(items, null, 1)], { type: 'application/json' }));
+  a.download = `remember-${today()}.json`; a.click();
+});
+$('impBtn').addEventListener('click', () => $('imp').click());
+$('imp').addEventListener('change', async () => {
+  try {
+    const arr = JSON.parse(await $('imp').files[0].text());
+    if (!Array.isArray(arr) || !arr.every(x => x && typeof x.id === 'string' && typeof x.title === 'string')) throw 0;
+    const ids = new Set(items.map(i => i.id)); const neu = arr.filter(x => !ids.has(x.id));
+    items.push(...neu); save(); render(); toast(`${neu.length} Einträge importiert`);
+  } catch { toast('Datei ist keine Remember-Sicherung'); }
+  $('imp').value = '';
+});
+let deferred;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('install').hidden = false; });
+$('install').addEventListener('click', () => deferred?.prompt());
+
+/* ---------- Start: Shortcuts und Teilen-Ziel ---------- */
+const p = new URLSearchParams(location.search);
+if (p.get('text') || p.get('title')) { $('q').value = [p.get('title'), p.get('text')].filter(Boolean).join(' '); preview(); }
+if (p.get('a') === 'neu') $('q').focus();
+if (p.get('a') === 'sprechen') listen();
+if (p.size) history.replaceState(null, '', location.pathname);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+render();
