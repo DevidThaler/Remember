@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+  <queries>
+    <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
+  </queries>
+
+  <application android:label="Remember" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
+      android:theme="@style/Theme.Remember" android:allowBackup="true">
+
+    <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
+        android:configChanges="orientation|screenSize|keyboardHidden|uiMode" android:windowSoftInputMode="adjustResize">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <!-- „Zum Kalender hinzufügen“ aus WhatsApp und anderen Apps -->
+      <intent-filter android:label="In Remember eintragen">
+        <action android:name="android.intent.action.INSERT" />
+        <action android:name="android.intent.action.EDIT" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="vnd.android.cursor.dir/event" />
+      </intent-filter>
+      <intent-filter android:label="In Remember eintragen">
+        <action android:name="android.intent.action.INSERT" />
+        <action android:name="android.intent.action.EDIT" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="vnd.android.cursor.item/event" />
+      </intent-filter>
+      <!-- Kalender-Datei öffnen (.ics) -->
+      <intent-filter android:label="In Remember eintragen">
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="content" />
+        <data android:scheme="file" />
+        <data android:mimeType="text/calendar" />
+        <data android:mimeType="text/x-vcalendar" />
+        <data android:mimeType="application/ics" />
+      </intent-filter>
+      <!-- Teilen: Text oder Kalender-Datei -->
+      <intent-filter android:label="Remember">
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="text/plain" />
+        <data android:mimeType="text/calendar" />
+        <data android:mimeType="text/x-vcalendar" />
+        <data android:mimeType="application/ics" />
+      </intent-filter>
+    </activity>
+
+    <receiver android:name=".WidgetProvider" android:exported="false" android:label="Remember – Nächste Termine">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
+    </receiver>
+    <service android:name=".WidgetService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false" />
+
+    <receiver android:name=".Reminders" android:exported="false" />
+    <receiver android:name=".BootReceiver" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+      </intent-filter>
+    </receiver>
+  </application>
+</manifest>

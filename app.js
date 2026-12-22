@@ -6,7 +6,8 @@ const esc = x => String(x ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0)
 
 // shortcut: Daten nur in localStorage dieses Geräts; für den geteilten Bereich mit der Freundin auf Supabase-Sync umstellen.
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const save = () => { queueSync(); try { localStorage.setItem('remember.items', JSON.stringify(items)); } catch { toast('Speichern fehlgeschlagen – Sicherung exportieren!'); } };
+const NA = window.RememberAndroid; // nur in der Android-App vorhanden
+const save = () => { queueSync(); try { NA?.sync(JSON.stringify(items)); localStorage.setItem('remember.items', JSON.stringify(items)); } catch { toast('Speichern fehlgeschlagen – Sicherung exportieren!'); } };
 let items = load('remember.items', []);
 let cfg = load('remember.cfg', { end: '18:00', key: '' });
 // Labels wie in TimeTree: Name + Farbe, frei verwaltbar. Die vier ersten kennt der Sprach-Parser.
@@ -75,6 +76,7 @@ let rec = null, recStop = null;
 // Schreibt ins Eingabefeld (nicht speichern). Hört zu, bis du wieder tippst oder 2,5 s nach dem letzten Wort Ruhe ist (ohne Sprechen: 10 s).
 // Android beendet die Erkennung oft selbst nach kurzer Pause; dann wird still neu gestartet.
 function listen() {
+  if (NA) { toast('Ich höre zu – danach prüfen und abschicken'); NA.listen(); return; } // Android: Spracheingabe von Google
   if (!SR) { $('q').focus(); toast('Kein Mikro im Browser – nutz das Mikro der Tastatur'); return; }
   if (recStop) { recStop(); return; }
   let done = '', seg = '', live = '', ended = false, quiet;
@@ -412,7 +414,7 @@ function checkReminders() {
 }
 setInterval(checkReminders, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReminders(); });
-const notifState = () => $('notifState').textContent = !('Notification' in window) ? 'Dieser Browser kann keine Benachrichtigungen.' : Notification.permission === 'granted' ? 'Benachrichtigungen sind an.' : Notification.permission === 'denied' ? 'Blockiert – in den Browser-Einstellungen für diese Seite erlauben.' : 'Noch nicht erlaubt.';
+const notifState = () => $('notifState').textContent = NA ? 'Erinnerungen kommen von der Android-App.' : !('Notification' in window) ? 'Dieser Browser kann keine Benachrichtigungen.' : Notification.permission === 'granted' ? 'Benachrichtigungen sind an.' : Notification.permission === 'denied' ? 'Blockiert – in den Browser-Einstellungen für diese Seite erlauben.' : 'Noch nicht erlaubt.';
 $('notifBtn').addEventListener('click', async () => {
   try { await Notification.requestPermission(); } catch {}
   notifState();
@@ -463,10 +465,10 @@ function drawEdit() {
   $('more').innerHTML = XTRA.filter(([k]) => !shown.has(k)).map(([k, t]) => `<button type="button" data-add="${k}">+ ${t}</button>`).join('');
   $('eList').innerHTML = (d.list || []).map((x, i) => `<div class="chk${x.d ? ' d' : ''}"><input type="checkbox" data-li="${i}" ${x.d ? 'checked' : ''} aria-label="${esc(x.t)}"><span>${esc(x.t)}</span><button type="button" data-lx="${i}" aria-label="Entfernen">✕</button></div>`).join('');
 }
-function openEdit(id) {
+function openEdit(id, pre) {
   cur = id ? items.find(x => x.id === id) : null;
   if (id && !cur) return;
-  draft = cur ? { ...cur, list: (cur.list || []).map(x => ({ ...x })) } : { type: 'event', date: sel || today(), time: null, area: cfg.labels[0][0], list: [] };
+  draft = cur ? { ...cur, list: (cur.list || []).map(x => ({ ...x })) } : { type: 'event', date: sel || today(), time: null, area: cfg.labels[0][0], list: [], ...pre };
   shown = new Set(XTRA.map(x => x[0]).filter(k => has(draft, k)));
   $('eTitle').value = draft.title || ''; $('eDate').value = draft.date || ''; $('eTime').value = draft.time || '';
   $('eEnd').value = draft.endDate || ''; $('eEndT').value = draft.endTime || ''; $('eRem').value = draft.remind ?? '';
@@ -548,6 +550,7 @@ $('testKey').addEventListener('click', async () => {
   catch (e) { $('keyState').textContent = 'Fehler: ' + (e.message || e); }
 });
 $('exp').addEventListener('click', () => {
+  if (NA) { NA.saveFile(`remember-${today()}.json`, JSON.stringify({ v: 2, items, folders: lists }, null, 1)); return; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify({ v: 2, items, folders: lists }, null, 1)], { type: 'application/json' }));
   a.download = `remember-${today()}.json`; a.click();
@@ -568,6 +571,41 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e;
 $('install').addEventListener('click', () => deferred?.prompt());
 
 /* ---------- Start: Shortcuts und Teilen-Ziel ---------- */
+/* ---------- Android-App: Sprache, Teilen, „Zum Kalender hinzufügen“ ---------- */
+// Vorschläge von Google: den nehmen, der einen Ordner trifft, sonst den ersten.
+window.nativeSpeech = json => {
+  const alts = JSON.parse(json || '[]'); if (!alts.length) return toast('Nicht verstanden');
+  $('q').value = alts.find(t => command(t, lists)?.lid) || alts[0]; preview();
+};
+const pad = n => String(n).padStart(2, '0');
+const hm = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
+// Termin aus Kalender-Datei (.ics) in Editor-Felder
+function fromIcs(text) {
+  const t = text.replace(/\r?\n[ \t]/g, ''), get = k => t.match(new RegExp('^' + k + '(;[^:\\n]*)?:(.*)$', 'mi'));
+  const val = k => get(k)?.[2]?.replace(/\\([,;\\n])/gi, (m, c) => c.toLowerCase() === 'n' ? '\n' : c).trim();
+  const dt = k => { const m = get(k); if (!m) return null; const v = m[2].trim(), all = /VALUE=DATE(?!-)/i.test(m[1] || '') || /^\d{8}$/.test(v);
+    const d = all ? new Date(+v.slice(0, 4), +v.slice(4, 6) - 1, +v.slice(6, 8)) : /Z$/.test(v) ? new Date(Date.UTC(+v.slice(0, 4), +v.slice(4, 6) - 1, +v.slice(6, 8), +v.slice(9, 11), +v.slice(11, 13))) : new Date(+v.slice(0, 4), +v.slice(4, 6) - 1, +v.slice(6, 8), +v.slice(9, 11), +v.slice(11, 13));
+    return { d, all }; };
+  const s = dt('DTSTART'), e = dt('DTEND');
+  if (e?.all) e.d.setDate(e.d.getDate() - 1); // ICS-Ende ganztägig ist exklusiv
+  return { title: val('SUMMARY') || '', date: s ? iso(s.d) : today(), time: s && !s.all ? hm(s.d) : null,
+    endDate: e && iso(e.d) !== iso(s?.d || e.d) ? iso(e.d) : null, endTime: e && !e.all ? hm(e.d) : null, loc: val('LOCATION') || '', notes: val('DESCRIPTION') || '' };
+}
+window.nativeIntent = () => {
+  let x; try { x = JSON.parse(NA?.pending() || 'null'); } catch { return; }
+  if (!x) return;
+  if (x.kind === 'speak') return listen();
+  if (x.kind === 'new') return $('q').focus();
+  if (x.kind === 'text') { $('q').value = x.text; preview(); return; }
+  if (x.kind === 'ics' && /BEGIN:VEVENT/i.test(x.text)) return openEdit(null, { type: 'event', ...fromIcs(x.text) });
+  if (x.kind === 'ics') { $('q').value = x.text.slice(0, 500); preview(); return; }
+  if (x.kind === 'event') {
+    const b = x.begin ? new Date(x.begin) : null, e = x.end ? new Date(x.end) : null;
+    return openEdit(null, { type: 'event', title: x.title || '', date: b ? iso(b) : today(), time: b && !x.allDay ? hm(b) : null,
+      endDate: e && b && iso(e) !== iso(b) && !x.allDay ? iso(e) : null, endTime: e && !x.allDay ? hm(e) : null, loc: x.loc || '', notes: x.notes || '' });
+  }
+};
+if (NA) { setTimeout(window.nativeIntent, 300); NA.sync(JSON.stringify(items)); }
 const p = new URLSearchParams(location.search);
 if (p.get('text') || p.get('title')) { $('q').value = [p.get('title'), p.get('text')].filter(Boolean).join(' '); preview(); }
 if (p.get('a') === 'neu') $('q').focus();
