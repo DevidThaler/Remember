@@ -1,5 +1,5 @@
-import { parse, iso, fromIso, nextDate, remindAt } from './parse.js';
-import { photoOfDay } from './scene.js';
+import { parse, command, iso, fromIso, nextDate, remindAt } from './parse.js';
+import { PHOTOS } from './scene.js';
 
 const $ = id => document.getElementById(id);
 const esc = x => String(x ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -12,25 +12,40 @@ let cfg = load('remember.cfg', { end: '18:00', key: '' });
 // Labels wie in TimeTree: Name + Farbe, frei verwaltbar. Die vier ersten kennt der Sprach-Parser.
 cfg.labels ||= [['Arbeit', '#4d7cff'], ['Verein', '#ff6b4a'], ['Gemeinsam', '#ff4fa0'], ['Privat', '#ffc23d']];
 const col = n => (cfg.labels.find(l => l[0] === n) || [, '#a9adb8'])[1];
-// Listen wie in Microsoft To Do, jede mit einer freien Notizseite wie in OneNote.
+// Ordner mit Unterordnern, gemeinsam für Notizen und To-dos (Inhalte bleiben getrennt). Gespeichert unter dem alten Namen „lists“.
 let lists = load('remember.lists', [{ id: 'einkauf', name: 'Einkauf', page: '' }, { id: 'ideen', name: 'Ideen', page: '' }]);
 const saveLists = () => { try { localStorage.setItem('remember.lists', JSON.stringify(lists)); } catch { toast('Speichern fehlgeschlagen – Sicherung exportieren!'); } };
 const lname = id => lists.find(l => l.id === id)?.name;
+const pathOf = id => { const out = []; for (let f = lists.find(l => l.id === id), n = 0; f && n < 20; f = lists.find(l => l.id === f.parent), n++) out.unshift(f); return out; };
+const fpath = id => pathOf(id).map(f => f.name).join(' / ');
+const kids = pid => lists.filter(l => (l.parent || null) === pid).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+const tree = (pid = null, d = 0) => kids(pid).flatMap(f => [{ f, d }, ...tree(f.id, d + 1)]);
+const under = id => [id, ...kids(id).flatMap(f => under(f.id))];
+const ofKind = (it, k) => k === 'note' ? it.type === 'note' : it.type !== 'note';
 const saveCfg = () => { try { localStorage.setItem('remember.cfg', JSON.stringify(cfg)); } catch {} };
+// Einmalig: alte Notizseiten der Listen werden zu Notizen im gleichen Ordner.
+if (!cfg.mig2) {
+  for (const l of lists) if (l.page?.trim()) { items.push({ id: crypto.randomUUID(), title: `${l.name} – Notizseite`, type: 'note', lid: l.id, notes: l.page, done: false, created: Date.now(), remind: null }); l.page = ''; }
+  cfg.mig2 = true; saveLists(); saveCfg(); try { localStorage.setItem('remember.items', JSON.stringify(items)); } catch {}
+}
 
 const today = () => iso(new Date());
 const fmtDay = (s, o = { weekday: 'long', day: 'numeric', month: 'long' }) => fromIso(s).toLocaleDateString('de-DE', o);
 
 /* ---------- Anlegen ---------- */
-function add(r, raw, extra = {}) {
-  const it = { ...extra, id: crypto.randomUUID(), title: r.title || raw, type: r.type, date: r.date, time: r.time, rep: r.rep, area: r.area, prio: r.prio, shared: r.shared, done: false, notes: '', created: Date.now(), remind: /^\s*erinner/i.test(raw) && r.date ? 0 : null };
+function add(r, raw, extra = {}, quiet = false) {
+  const it = { ...extra, id: crypto.randomUUID(), title: r.title || raw, type: r.type, date: r.date, time: r.time, rep: r.rep, area: r.area, prio: r.prio, shared: r.shared, done: false, notes: '', created: Date.now(), remind: r.remind ?? (/^\s*erinner/i.test(raw) && r.date ? 0 : null) };
   items.push(it); save(); render();
-  if (extra.lid) return;
-  toast((r.viaClaude ? 'Claude: ' : '') + `„${it.title}“ ${it.date ? 'am ' + fmtDay(it.date, { weekday: 'short', day: 'numeric', month: 'short' }) : 'gespeichert'}`, () => { items = items.filter(x => x.id !== it.id); save(); render(); });
+  if (quiet) return;
+  const where = it.lid ? ` in ${lname(it.lid)}` : r.missing ? ` ohne Ordner („${r.missing}“ gibt es nicht)` : '';
+  toast((r.viaClaude ? 'Claude: ' : '') + `„${it.title}“ ${it.date ? 'am ' + fmtDay(it.date, { weekday: 'short', day: 'numeric', month: 'short' }) : 'gespeichert'}${where}`, () => { items = items.filter(x => x.id !== it.id); save(); render(); });
 }
 
 async function submit(text) {
   text = text.trim(); if (!text) return;
+  // Zuerst „Art, Ordner, Text“ (Notiz / To-do / Termin / Erinnerung …), sonst wie bisher raten.
+  const c = command(text, lists);
+  if (c) { add(c, text, { lid: c.lid }); $('q').value = ''; preview(); return; }
   let r = parse(text);
   if (!r.sure && cfg.key) {
     $('prev').innerHTML = '<span>Claude denkt nach …</span>';
@@ -44,8 +59,8 @@ async function submit(text) {
 function preview() {
   const v = $('q').value.trim();
   if (!v) { $('prev').innerHTML = ''; return; }
-  const r = parse(v);
-  const bits = [{ task: 'Aufgabe', event: 'Termin', note: 'Notiz' }[r.type], r.date && fmtDay(r.date, { weekday: 'short', day: 'numeric', month: 'short' }), r.time, r.rep, r.area, r.prio && 'wichtig', !r.sure && (cfg.key ? 'Claude hilft' : 'unsicher')].filter(Boolean);
+  const c = command(v, lists), r = c || parse(v);
+  const bits = [{ task: 'To-do', event: 'Termin', note: 'Notiz' }[r.type], c && (c.lid ? '▸ ' + fpath(c.lid) : 'ohne Ordner'), c?.remind === 0 && 'Erinnerung', r.date && fmtDay(r.date, { weekday: 'short', day: 'numeric', month: 'short' }), r.time, r.rep, r.area, r.prio && 'wichtig', !r.sure && (cfg.key ? 'Claude hilft' : 'unsicher')].filter(Boolean);
   $('prev').innerHTML = bits.map(b => `<span>${esc(b)}</span>`).join('');
 }
 
@@ -79,7 +94,7 @@ $('toastB').addEventListener('click', () => { undoFn?.(); undoFn = null; $('toas
 /* ---------- Zeilen ---------- */
 function row(it, showDate) {
   const days = it.cd && it.date ? Math.round((fromIso(it.date) - fromIso(today())) / 864e5) : null;
-  const sub = [view !== 'listen' && lname(it.lid), days > 0 && `noch ${days} ${days === 1 ? 'Tag' : 'Tage'}`, showDate && it.date && fmtDay(it.date, { weekday: 'short', day: 'numeric', month: 'short' }), it.loc, it.rep, it.list?.length && `${it.list.filter(x => x.d).length}/${it.list.length}`, it.type === 'note' && 'Notiz', it.notes && it.notes.slice(0, 40)].filter(Boolean).join(' · ');
+  const sub = [it.lid && it.lid !== hereFolder() && fpath(it.lid), days > 0 && `noch ${days} ${days === 1 ? 'Tag' : 'Tage'}`, showDate && it.date && fmtDay(it.date, { weekday: 'short', day: 'numeric', month: 'short' }), it.loc, it.rep, it.list?.length && `${it.list.filter(x => x.d).length}/${it.list.length}`, it.type === 'note' && 'Notiz', it.notes && it.notes.slice(0, 40)].filter(Boolean).join(' · ');
   return `<div class="row${it.done ? ' done' : ''}" style="--c:${col(it.area)}">
     ${it.type === 'note' ? '<span class="dot"></span>' : `<button class="ck" data-ck="${it.id}" aria-label="Erledigt: ${esc(it.title)}">${it.done ? '✓' : ''}</button>`}
     <div class="tt" data-ed="${it.id}" role="button" tabindex="0">${it.prio ? '<span class="prio">!</span>' : ''}${esc(it.title)}${sub ? `<small>${esc(sub)}</small>` : ''}</div>
@@ -116,10 +131,10 @@ function header() {
     $('hTitle').textContent = TITLES[view] || 'Remember';
     $('hSub').textContent = '~/' + ({ heute: 'to-dos', listen: 'notizen', mehr: 'einstellungen' }[view] || view);
   }
-  if (sceneDay !== today()) { sceneDay = today(); const [src, name, by, url] = photoOfDay(fromIso(today()).getTime()); $('scene').src = src; $('hPlace').href = url; $('hPlace').innerHTML = `${esc(name)}<br><small>Foto: ${esc(by)}</small>`; }
+  if (sceneDay !== today()) { sceneDay = today(); const [src, name, by, url] = PHOTOS.find(p => p[0].includes('seceda')); $('scene').src = src; $('hPlace').href = url; $('hPlace').innerHTML = `${esc(name)}<br><small>Foto: ${esc(by)}</small>`; }
 }
 
-const TITLES = { heute: 'To-dos', kalender: 'Kalender', listen: 'Notizen & Listen', alle: 'Alles', mehr: 'Einstellungen', erinnerungen: 'Erinnerungen' };
+const TITLES = { heute: 'To-dos', kalender: 'Kalender', listen: 'Notizen', alle: 'Alles', mehr: 'Einstellungen', erinnerungen: 'Erinnerungen' };
 const dueCount = () => items.filter(i => !i.done && i.type !== 'note' && i.date && i.date <= today()).length;
 
 /* ---------- Netz: Startseite mit Kugeln ---------- */
@@ -144,7 +159,7 @@ function nodeCount(v) {
   if (v === 'listen') return items.filter(i => i.type === 'note').length;
   if (v === 'erinnerungen') return remSoon();
   if (v === 'alle') return 0;
-  if (v.startsWith('list:')) return items.filter(i => i.lid === v.slice(5) && !i.done).length;
+  if (/^(note|task):/.test(v)) { const [k, id] = v.split(':'); return openIn(id, k); }
   return 0;
 }
 function vNetz() {
@@ -152,10 +167,11 @@ function vNetz() {
   if (!w || !h) return;
   // Alle Punkte gleichmäßig auf einer Ellipse, die die freie Fläche ausnutzt; das + kommt zuletzt.
   const cx = w / 2, cy = h / 2, rx = w / 2 - 52, ry = Math.min(h / 2 - 74, rx * 1.7);
-  const pins = cfg.pins.filter(p => p === 'alle' || lists.some(l => 'list:' + l.id === p)).slice(0, MAXPINS);
+  cfg.pins = cfg.pins.map(p => p.replace(/^list:/, 'task:'));
+  const pins = cfg.pins.filter(p => p === 'alle' || lists.some(l => p.endsWith(':' + l.id))).slice(0, MAXPINS);
   const raw = [
     ...CORE.map(([v, label]) => ({ v, label, s: 74 })),
-    ...pins.map(p => ({ v: p, label: p === 'alle' ? 'alles' : lname(p.slice(5)).toLowerCase(), s: 60, ico: p === 'alle' ? IC.alle : IC.liste })),
+    ...pins.map(p => ({ v: p, label: p === 'alle' ? 'alles' : lname(p.split(':')[1]).toLowerCase(), s: 60, ico: p === 'alle' ? IC.alle : p.startsWith('note:') ? IC.listen : IC.heute })),
     { v: 'pin', label: '', s: 48, add: true }
   ];
   const N = raw.length, start = -90 - 180 / N;
@@ -166,10 +182,10 @@ function vNetz() {
   const wire = (o, cls = '') => { const [x, y] = o.at, L = Math.hypot(x - cx, y - cy), a = cs / 2 / L, b = 1 - o.s / 2 / L;
     return `<line x1="${cx + (x - cx) * a}" y1="${cy + (y - cy) * a}" x2="${cx + (x - cx) * b}" y2="${cy + (y - cy) * b}"${cls ? ` class="${cls}"` : ''}/>`; };
   net.innerHTML = `<svg class="wires" aria-hidden="true">${nodes.map(o => o.add ? wire(o, 'dash') : wire(o) + wire(o, 'flow')).join('')}</svg>` +
-    nodes.map(o => {
+    nodes.map((o, k) => {
       const c = o.add ? 0 : nodeCount(o.v);
       const lbl = o.add ? 'Weiteren Bereich ins Netz hängen' : `${o.label}${c ? ', ' + c : ''}`;
-      return `<button class="orb${o.add ? ' add' : ''}${o.at[1] < cy - 20 ? ' up' : ''}" data-go="${esc(o.v)}" aria-label="${esc(lbl)}" style="--x:${o.at[0]}px;--y:${o.at[1]}px;--s:${o.s}px;--d:${o.d};--dl:${o.dl || 0}s">
+      return `<button class="orb${o.add ? ' add' : ''}${o.at[1] < cy - 20 ? ' up' : ''}" data-go="${esc(o.v)}" aria-label="${esc(lbl)}" style="--x:${o.at[0]}px;--y:${o.at[1]}px;--s:${o.s}px;--i:${k + 1};--dl:${o.dl || 0}s">
         <span class="ball">${o.add ? IC.plus : o.ico || IC[o.v]}${c ? `<i>${c > 99 ? '99+' : c}</i>` : ''}</span>${o.label ? `<b>${esc(o.label)}</b>` : ''}</button>`;
     }).join('') +
     `<button class="orb core" id="core" aria-label="${n} offen für heute. Antippen zum Sprechen" style="--x:${cx}px;--y:${cy}px;--s:${cs}px;--d:.6">
@@ -180,23 +196,17 @@ $('net').addEventListener('click', e => {
   const b = e.target.closest('[data-go]'); if (!b) return;
   const v = b.dataset.go;
   if (v === 'pin') return openPins();
-  if (v.startsWith('list:')) { openList = v.slice(5); return go('listen'); }
-  if (v === 'listen') openList = null;
+  if (/^(note|task):/.test(v)) { const [k, id] = v.split(':'); fold[k] = id; return go(k === 'note' ? 'listen' : 'heute'); }
+  if (v === 'listen') fold.note = null;
+  if (v === 'heute') fold.task = null;
   go(v);
 });
-// Leichte Tiefe: Kugeln folgen Finger, Maus oder Neigung des Handys.
-const tilt = (x, y) => { const n = $('net'); n.style.setProperty('--px', x.toFixed(1)); n.style.setProperty('--py', y.toFixed(1)); };
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  $('net').addEventListener('pointermove', e => { const r = $('net').getBoundingClientRect(); tilt(((e.clientX - r.left) / r.width - .5) * 8, ((e.clientY - r.top) / r.height - .5) * 8); });
-  $('net').addEventListener('pointerleave', () => tilt(0, 0));
-  addEventListener('deviceorientation', e => { if (view === 'netz' && e.gamma != null) tilt(Math.max(-1, Math.min(1, e.gamma / 30)) * 6, Math.max(-1, Math.min(1, (e.beta - 45) / 30)) * 6); });
-}
 addEventListener('resize', () => { if (view === 'netz') vNetz(); });
 
 function openPins() {
-  const opts = [['alle', 'Alles & Suche'], ...lists.map(l => ['list:' + l.id, 'Liste: ' + l.name])];
+  const opts = [['alle', 'Alles & Suche'], ...tree().flatMap(({ f }) => [['note:' + f.id, 'Notizen: ' + fpath(f.id)], ['task:' + f.id, 'To-dos: ' + fpath(f.id)]])];
   $('pinList').innerHTML = opts.map(([id, name]) => `<label class="chk" style="padding:4px 20px"><input type="checkbox" value="${esc(id)}"${cfg.pins.includes(id) ? ' checked' : ''}><span>${esc(name)}</span></label>`).join('') +
-    `<p style="padding:0 20px;color:var(--mut);font-size:14px">Bis zu ${MAXPINS} Punkte. Neue Listen legst du unter Notizen an.</p>`;
+    `<p style="padding:0 20px;color:var(--mut);font-size:14px">Bis zu ${MAXPINS} Punkte. Neue Ordner legst du unter Notizen oder To-dos an.</p>`;
   $('pinDlg').showModal();
 }
 $('pinList').addEventListener('change', e => {
@@ -221,10 +231,13 @@ function vHeute() {
   const now = act.filter(i => i.date === t && (!i.done || i.doneAt > Date.now() - 864e5)).sort(sortT);
   const inbox = items.filter(i => !i.done && !i.date && !i.lid && i.type !== 'note').sort((a, b) => b.prio - a.prio || b.created - a.created);
   const week = act.filter(i => !i.done && i.date > t && i.date <= iso(new Date(Date.now() + 7 * 864e5))).sort(sortT);
+  if (fold.task && !lists.some(l => l.id === fold.task)) fold.task = null;
+  if (fold.task) { $('v-heute').innerHTML = folderBody('task'); return; }
   $('v-heute').innerHTML =
     (late.length ? `<h2>Überfällig</h2>${list(late, true)}` : '') +
     `<h2>Heute</h2>${list(now, false, 'Frei. Sag einfach, was ansteht.')}` +
-    `<h2>Ohne Datum</h2>${list(inbox, false, 'Keine offenen Aufgaben ohne Datum.')}` +
+    `<h2>Ordner</h2>${fRows(null, 'task') || '<div class="empty">Noch keine Ordner.</div>'}${fNew('task', 'Neuer Ordner, z. B. Pfadfinder')}` +
+    `<h2>Ohne Datum</h2>${list(inbox, false, 'Keine offenen To-dos ohne Datum und Ordner.')}` +
     `<h2>Nächste 7 Tage</h2>${list(week, true, 'Noch nichts geplant.')}`;
 }
 
@@ -266,6 +279,7 @@ function show(v) {
   view = v;
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   document.body.classList.toggle('sub', v !== 'netz');
+  if (v === 'netz') { $('net').classList.add('enter'); setTimeout(() => $('net').classList.remove('enter'), 1600); }
   scrollTo(0, 0); render();
 }
 // Vom Netz aus einen Schritt in den Verlauf, damit die Zurück-Taste von Android wieder ins Netz führt.
@@ -273,37 +287,62 @@ function go(v) { if (v === view) return; if (view === 'netz') history.pushState(
 addEventListener('popstate', e => show(e.state?.v || 'netz'));
 $('back').addEventListener('click', () => history.state?.v ? history.back() : show('netz'));
 document.querySelector('.top').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) go(b.dataset.v); });
-let openList = null;
-const ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>';
-function vListen() {
-  const l = lists.find(x => x.id === openList);
-  if (!l) {
-    $('v-listen').innerHTML = `<h2>Notizen</h2>${list(items.filter(i => i.type === 'note').sort((a, b) => b.created - a.created), true, 'Noch keine Notizen. Sag z. B. „Notiz: Maße Küche 3,40 m“.')}` + '<h2>Meine Listen</h2>' + lists.map(l => `<button class="lst" data-ol="${esc(l.id)}">${ICO}<span>${esc(l.name)}</span><em>${items.filter(i => i.lid === l.id && !i.done).length || ''}</em></button>`).join('') +
-      '<form class="addl" id="nlForm"><input id="nlName" placeholder="Neue Liste" aria-label="Neue Liste" autocomplete="off"><button aria-label="Liste anlegen">+</button></form>';
-    return;
-  }
-  const arr = items.filter(i => i.lid === l.id), open = arr.filter(i => !i.done).sort(sortT), done = arr.filter(i => i.done);
-  $('v-listen').innerHTML = `<div class="calhead"><button data-ol="" aria-label="Zurück zu allen Listen">‹</button><h1>${esc(l.name)}</h1><button data-dl="${esc(l.id)}" aria-label="Liste löschen">✕</button></div>
-    <form class="addl" id="ntForm"><input id="ntIn" placeholder="Aufgabe hinzufügen" aria-label="Aufgabe hinzufügen" autocomplete="off"><button aria-label="Hinzufügen">+</button></form>
-    ${list(open, true, 'Noch leer. Oben eintippen.')}
-    ${done.length ? `<details><summary>Erledigt (${done.length})</summary>${list(done, true)}</details>` : ''}
-    <h2>Notizseite</h2><textarea id="page" class="page" placeholder="Freier Text wie in OneNote: Ideen, Infos, Protokolle …" aria-label="Notizseite">${esc(l.page)}</textarea>`;
+/* ---------- Ordner: gleicher Baum für Notizen (v-listen) und To-dos (v-heute) ---------- */
+const fold = { note: null, task: null };
+const hereFolder = () => view === 'listen' ? fold.note : view === 'heute' ? fold.task : undefined;
+const FIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3.5 7.5a2 2 0 012-2h4l2 2h7a2 2 0 012 2v8a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/></svg>';
+const openIn = (id, k) => items.filter(i => under(id).includes(i.lid) && ofKind(i, k) && !(k === 'task' && i.done)).length;
+const fRows = (pid, k) => kids(pid).map(f => `<button class="lst" data-fo="${k}:${esc(f.id)}">${FIC}<span>${esc(f.name)}</span><em>${openIn(f.id, k) || ''}</em><b class="go">›</b></button>`).join('');
+const fNew = (k, ph) => `<form class="addl" data-fnew="${k}"><input placeholder="${ph}" aria-label="${ph}" autocomplete="off"><button aria-label="Ordner anlegen">+</button></form>`;
+function folderBody(k) {
+  const f = lists.find(l => l.id === fold[k]);
+  if (!f) return '';
+  const p = pathOf(f.id), arr = items.filter(i => i.lid === f.id && ofKind(i, k));
+  const what = k === 'note' ? 'Notiz' : 'To-do';
+  const body = k === 'note' ? list(arr.sort((a, b) => b.created - a.created), false, 'Noch keine Notizen in diesem Ordner.')
+    : list(arr.filter(i => !i.done).sort(sortT), true, 'Keine offenen To-dos.') + (arr.some(i => i.done) ? `<details><summary>Erledigt (${arr.filter(i => i.done).length})</summary>${list(arr.filter(i => i.done), true)}</details>` : '');
+  return `<div class="calhead"><button data-fup="${k}" aria-label="Eine Ebene zurück">‹</button><div class="crumb"><small>${esc(p.slice(0, -1).map(x => x.name).join(' / ') || (k === 'note' ? 'notizen' : 'to-dos'))}</small><h1>${esc(f.name)}</h1></div><button data-fren="${esc(f.id)}" aria-label="Ordner umbenennen">✎</button><button data-fdel="${esc(f.id)}" aria-label="Ordner löschen">✕</button></div>
+    <form class="addl" data-fadd="${k}"><input placeholder="${what} hinzufügen" aria-label="${what} hinzufügen" autocomplete="off"><button aria-label="Hinzufügen">+</button></form>
+    ${body}
+    ${kids(f.id).length ? `<h2>Unterordner</h2>${fRows(f.id, k)}` : ''}
+    ${kids(f.id).length ? '' : '<h2>Unterordner</h2>'}${fNew(k, 'Neuer Unterordner, z. B. AK Sommerlager')}`;
 }
-$('v-listen').addEventListener('click', e => {
-  const o = e.target.closest('[data-ol]'), d = e.target.closest('[data-dl]');
-  if (o) { openList = o.dataset.ol || null; vListen(); }
-  if (d) {
-    const i = lists.findIndex(x => x.id === d.dataset.dl), l = lists[i], gone = items.filter(x => x.lid === l.id);
-    lists.splice(i, 1); items = items.filter(x => x.lid !== l.id); openList = null; saveLists(); save(); render();
-    toast(`Liste „${l.name}“ gelöscht`, () => { lists.splice(i, 0, l); items.push(...gone); saveLists(); save(); render(); });
+function vListen() {
+  if (fold.note && !lists.some(l => l.id === fold.note)) fold.note = null;
+  $('v-listen').innerHTML = fold.note ? folderBody('note') :
+    `<h2>Ordner</h2>${fRows(null, 'note') || '<div class="empty">Noch keine Ordner.</div>'}${fNew('note', 'Neuer Ordner, z. B. Pfadfinder')}` +
+    `<h2>Ohne Ordner</h2>${list(items.filter(i => i.type === 'note' && !i.lid).sort((a, b) => b.created - a.created), false, 'Sag z. B. „Notiz, Pfadfinder, Elternabend planen“.')}`;
+}
+function onFolder(e) {
+  const t = e.target, o = t.closest('[data-fo]'), up = t.closest('[data-fup]'), ren = t.closest('[data-fren]'), del = t.closest('[data-fdel]');
+  if (o) { const [k, id] = o.dataset.fo.split(':'); fold[k] = id; render(); scrollTo(0, 0); }
+  else if (up) { const k = up.dataset.fup; fold[k] = lists.find(l => l.id === fold[k])?.parent || null; render(); }
+  else if (ren) { const f = lists.find(l => l.id === ren.dataset.fren), n = prompt('Neuer Name (gilt für Notizen und To-dos)', f.name)?.trim(); if (n) { f.name = n; saveLists(); render(); } }
+  else if (del) {
+    // Löschen: Inhalt und Unterordner rutschen eine Ebene hoch, in beiden Bereichen; rückgängig möglich.
+    const f = lists.find(l => l.id === del.dataset.fdel), up2 = f.parent || null, movedF = kids(f.id), movedI = items.filter(i => i.lid === f.id), i0 = lists.indexOf(f);
+    movedF.forEach(x => x.parent = up2); movedI.forEach(x => x.lid = up2); lists.splice(i0, 1);
+    fold.note = fold.note === f.id ? up2 : fold.note; fold.task = fold.task === f.id ? up2 : fold.task;
+    saveLists(); save(); render();
+    toast(`Ordner „${f.name}“ gelöscht, Inhalt eine Ebene höher`, () => { lists.splice(i0, 0, f); movedF.forEach(x => x.parent = f.id); movedI.forEach(x => x.lid = f.id); saveLists(); save(); render(); });
   }
-});
-$('v-listen').addEventListener('submit', e => {
+}
+function onFolderForm(e) {
+  const fm = e.target.closest('form[data-fnew],form[data-fadd]'); if (!fm) return;
   e.preventDefault();
-  if (e.target.id === 'nlForm') { const n = $('nlName').value.trim(); if (!n) return; const id = crypto.randomUUID(); lists.push({ id, name: n, page: '' }); saveLists(); openList = id; vListen(); $('ntIn').focus(); }
-  if (e.target.id === 'ntForm') { const t = $('ntIn').value.trim(); if (!t) return; const r = parse(t); add({ ...r, type: r.type === 'note' ? 'note' : r.time ? 'event' : 'task', area: r.area }, t, { lid: openList }); $('ntIn').focus(); }
-});
-$('v-listen').addEventListener('input', e => { if (e.target.id === 'page') { lists.find(x => x.id === openList).page = e.target.value; saveLists(); } });
+  const v = fm.querySelector('input').value.trim(); if (!v) return;
+  if (fm.dataset.fnew) {
+    const k = fm.dataset.fnew, parent = fold[k] || null;
+    if (kids(parent).some(f => f.name.toLowerCase() === v.toLowerCase())) return toast(`„${v}“ gibt es hier schon`);
+    lists.push({ id: crypto.randomUUID(), name: v, parent, page: '' }); saveLists(); render();
+    toast(`Ordner „${v}“ angelegt – bei Notizen und To-dos`);
+  } else {
+    const k = fm.dataset.fadd, r = parse(v);
+    add(k === 'note' ? { ...r, type: 'note', title: v[0].toUpperCase() + v.slice(1), date: null, time: null } : { ...r, type: r.time ? 'event' : 'task' }, v, { lid: fold[k] }, true);
+    document.querySelector(`form[data-fadd="${k}"] input`)?.focus();
+  }
+}
+for (const id of ['v-listen', 'v-heute']) { $(id).addEventListener('click', onFolder); $(id).addEventListener('submit', onFolderForm); }
 
 function render() { header(); ({ netz: vNetz, heute: vHeute, kalender: vKalender, listen: vListen, alle: vAlle, erinnerungen: vErinnerungen })[view]?.(); }
 setInterval(header, 60000);
@@ -389,7 +428,7 @@ function openEdit(id) {
   $('eEnd').value = draft.endDate || ''; $('eEndT').value = draft.endTime || ''; $('eRem').value = draft.remind ?? '';
   $('eRep').value = draft.rep || ''; $('ePrio').checked = !!draft.prio; $('eCd').checked = !!draft.cd;
   $('eLoc').value = draft.loc || ''; $('eUrl').value = draft.url || ''; $('eNotes').value = draft.notes || '';
-  $('eLid').innerHTML = '<option value="">keine</option>' + lists.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join(''); $('eLid').value = draft.lid || (view === 'listen' && openList) || '';
+  $('eLid').innerHTML = '<option value="">kein Ordner</option>' + tree().map(({ f, d }) => `<option value="${esc(f.id)}">${'  '.repeat(d)}${d ? '└ ' : ''}${esc(f.name)}</option>`).join(''); $('eLid').value = draft.lid || hereFolder() || '';
   $('eDel').hidden = !cur;
   drawEdit(); $('dlg').showModal(); if (!cur) $('eTitle').focus();
 }
@@ -466,13 +505,14 @@ $('testKey').addEventListener('click', async () => {
 });
 $('exp').addEventListener('click', () => {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(items, null, 1)], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ v: 2, items, folders: lists }, null, 1)], { type: 'application/json' }));
   a.download = `remember-${today()}.json`; a.click();
 });
 $('impBtn').addEventListener('click', () => $('imp').click());
 $('imp').addEventListener('change', async () => {
   try {
-    const arr = JSON.parse(await $('imp').files[0].text());
+    const data = JSON.parse(await $('imp').files[0].text()), arr = Array.isArray(data) ? data : data?.items;
+    if (Array.isArray(data?.folders)) { const fids = new Set(lists.map(l => l.id)); lists.push(...data.folders.filter(f => f && typeof f.id === 'string' && typeof f.name === 'string' && !fids.has(f.id))); saveLists(); }
     if (!Array.isArray(arr) || !arr.every(x => x && typeof x.id === 'string' && typeof x.title === 'string')) throw 0;
     const ids = new Set(items.map(i => i.id)); const neu = arr.filter(x => !ids.has(x.id));
     items.push(...neu); save(); render(); toast(`${neu.length} Einträge importiert`);
@@ -491,4 +531,5 @@ if (p.get('a') === 'sprechen') listen();
 if (p.size) history.replaceState(null, '', location.pathname);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 render();
+$('net').classList.add('enter'); setTimeout(() => $('net').classList.remove('enter'), 1600);
 checkReminders();

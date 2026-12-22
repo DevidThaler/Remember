@@ -37,7 +37,7 @@ export function parse(s, now = new Date()) {
   else if (cut(/\s(für\s+die\s+|in\s+der\s+|auf\s+der\s+)?(arbeit|büro|job)\s/i)) area = shared ? area : 'Arbeit';
 
   t = t.replace(/^\s*(erinnere\s+mich(\s+daran)?|trag(\s+mir)?|notier(e)?|neue\s+aufgabe|ich\s+muss|termin)\s+/i, ' ')
-    .replace(/\s(dass|ein|eintragen|am|um)\s*$/i, ' ').replace(/^\s*(dass|zu)\s/i, ' ')
+    .replace(/\s(dass|ein|eintragen|am|um|bis)\s*$/i, ' ').replace(/^\s*(dass|zu)\s/i, ' ')
     .replace(/(\w+)zu(rufen|machen|holen|bringen|räumen|kaufen|schicken|zahlen)\b/i, '$1$2')
     .replace(/\s+/g, ' ').trim();
   const title = t ? t[0].toUpperCase() + t.slice(1) : '';
@@ -47,6 +47,30 @@ export function parse(s, now = new Date()) {
     type: type || (time ? 'event' : 'task'),
     sure: type === 'note' || (words > 0 && words <= 6),
   };
+}
+
+// Sprachformat „Art, Ordner, Text“: „Notiz, AK Sommerlager, Zelte zählen“.
+// Gesprochen kommen keine Kommas an, darum wird der Ordner am Namen erkannt (auch als Pfad „Pfadfinder AK Sommerlager“).
+// Ohne Art am Anfang: null, dann gilt parse() wie bisher.
+const KIND = /^\s*(notiz(?:en)?|idee|to[\s-]?dos?|aufgabe|termin|erinnerung|erinnere\s+mich(?:\s+daran)?)(?=[\s,:.\-–]|$)[\s,:.\-–]*/i;
+const norm = x => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const cap = x => x ? x[0].toUpperCase() + x.slice(1) : '';
+export function command(s, folders = [], now = new Date()) {
+  const m = s.match(KIND); if (!m) return null;
+  const w = m[1].toLowerCase(), kind = /^not|^idee/.test(w) ? 'note' : /^termin/.test(w) ? 'event' : /^erinner/.test(w) ? 'remind' : 'task';
+  let rest = s.slice(m[0].length);
+  const path = f => { const out = []; for (let x = f, n = 0; x && n < 20; x = folders.find(y => y.id === x.parent), n++) out.unshift(x.name); return out; };
+  const R = norm(rest); let hit = null, len = 0;
+  for (const f of folders) for (const c of [norm(f.name), norm(path(f).join(' '))])
+    if (c && (R === c || R.startsWith(c + ' ')) && c.length > len) { hit = f; len = c.length; }
+  let missing = null;
+  if (hit) rest = rest.replace(new RegExp(`^(?:[^\\p{L}\\p{N}]*[\\p{L}\\p{N}]+){${len ? norm(rest).slice(0, len).split(' ').length : 0}}[^\\p{L}\\p{N}]*`, 'u'), '');
+  else if (rest.includes(',')) missing = rest.split(',')[0].trim();
+  const r = parse(rest, now);
+  const out = { ...r, lid: hit ? hit.id : null, missing, sure: true };
+  if (kind === 'note') return { ...out, type: 'note', title: cap(rest.trim()), date: null, time: null, rep: null };
+  if (kind === 'remind') return { ...out, type: r.time ? 'event' : 'task', date: r.date || iso(now), remind: 0 };
+  return { ...out, type: kind };
 }
 
 // Nächster Termin einer Serie, wenn sie abgehakt wird.

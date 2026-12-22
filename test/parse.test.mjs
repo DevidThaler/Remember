@@ -20,3 +20,22 @@ assert.equal(remindAt({ date: '2026-12-24', remind: 1440 }), new Date(2026, 11, 
 assert.equal(remindAt({ date: '2026-12-24', remind: null }), null);
 assert.equal(remindAt({ date: null, remind: 10 }), null);
 console.log('remind ok');
+
+// Sprachformat „Art, Ordner, Text“
+import { command } from '../parse.js';
+const F = [{ id: 'pf', name: 'Pfadfinder', parent: null }, { id: 'so', name: 'AK Sommerlager', parent: 'pf' }, { id: 'pw', name: 'AK Preiswatten', parent: 'pf' }, { id: 'ek', name: 'Einkauf', parent: null }];
+const k = (s, exp) => { const r = command(s, F, now); assert.ok(r, s + ' -> null'); for (const x in exp) assert.deepEqual(r[x], exp[x], `${s} -> ${x}: ${JSON.stringify(r[x])}`); };
+k('Notiz, AK Sommerlager, Zelte zählen', { type: 'note', lid: 'so', title: 'Zelte zählen', sure: true });
+k('notiz ak sommerlager zelte zählen', { type: 'note', lid: 'so', title: 'Zelte zählen' }); // Sprache ohne Kommas
+k('Notiz Pfadfinder AK Preiswatten Preise 3,40 €', { lid: 'pw', title: 'Preise 3,40 €' });
+k('Notiz Pfadfinder Elternabend planen', { lid: 'pf', title: 'Elternabend planen' });
+k('Notiz morgen anrufen', { type: 'note', lid: null, title: 'Morgen anrufen', date: null }); // Notiz behält Datumswörter
+k('To-do, Einkauf, Milch', { type: 'task', lid: 'ek', title: 'Milch' });
+k('todo einkauf brot morgen', { type: 'task', lid: 'ek', title: 'Brot', date: '2026-12-23' });
+k('Aufgabe AK Sommerlager Zelte bestellen bis Freitag', { type: 'task', lid: 'so', date: '2026-12-25' });
+k('Termin Pfadfinder Sitzung morgen 20 Uhr', { type: 'event', lid: 'pf', title: 'Sitzung', date: '2026-12-23', time: '20:00' });
+k('Erinnerung morgen 8 Uhr Material abholen', { remind: 0, date: '2026-12-23', time: '08:00', title: 'Material abholen' });
+k('Erinnerung 17 Uhr Auto holen', { remind: 0, date: '2026-12-22', time: '17:00' }); // ohne Datum: heute
+k('Notiz, Sommerlagr, Zelte', { lid: null, missing: 'Sommerlagr', title: 'Sommerlagr, Zelte' }); // Tippfehler: nichts verlieren
+assert.equal(command('Morgen 18 Uhr Kino', F, now), null); // ohne Art wie bisher
+console.log('command ok');

@@ -35,8 +35,8 @@ main{position:relative;z-index:1;padding:0 16px calc(110px + env(safe-area-inset
 .top small{display:block;font:400 12px/1.5 var(--mono);color:var(--a2);letter-spacing:.04em;text-transform:lowercase}
 .top small#hSub{color:var(--mut)}
 .top h1{font:300 clamp(28px,8vw,36px)/1.1 'Space Grotesk',sans-serif;letter-spacing:-.01em;margin:2px 0}
-.cur{display:inline-block;width:.5em;height:2px;background:var(--a);margin-left:3px;vertical-align:baseline;animation:blink 1.1s steps(1) infinite}
-@keyframes blink{50%{opacity:0}}
+.cur{display:inline-block;width:.5em;height:2px;background:var(--a);margin-left:3px;vertical-align:baseline;animation:breathe 3.2s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.25}}
 .gl{background:rgba(24,30,42,.55);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
 .rb{width:44px;height:44px;border-radius:50%;padding:0;display:grid;place-items:center;flex:none}
 .rb svg{width:20px;height:20px}
@@ -47,25 +47,28 @@ main{position:relative;z-index:1;padding:0 16px calc(110px + env(safe-area-inset
 .net{position:relative;height:max(440px,calc(100dvh - 250px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));margin:0 -16px;touch-action:manipulation}
 .net svg.wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .wires line{stroke:rgba(110,175,255,.42);stroke-width:1.2}
-.wires line.flow{stroke:#8cc3ff;stroke-width:1.6;stroke-dasharray:2 14;animation:flow 1.6s linear infinite}
+.wires line.flow{stroke:#bfe0ff;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 400;opacity:.55;animation:flow 9s cubic-bezier(.45,0,.55,1) infinite}
 .wires line.dash{stroke:rgba(255,255,255,.28);stroke-dasharray:3 6}
-@keyframes flow{to{stroke-dashoffset:-32}}
-.orb{position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,calc(-1 * var(--s) / 2)) translate(calc(var(--px,0) * var(--d,1) * 1px),calc(var(--py,0) * var(--d,1) * 1px));display:flex;flex-direction:column;align-items:center;gap:8px;background:none;padding:0;min-height:0;border-radius:0;transition:transform .25s ease-out}
-.ball{width:var(--s);height:var(--s);border-radius:50%;position:relative;display:grid;place-items:center;background:rgba(24,30,42,.55);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);animation:fl 6s ease-in-out infinite;animation-delay:var(--dl,0s)}
+@keyframes flow{from{stroke-dashoffset:0}to{stroke-dashoffset:-401}}
+.orb{position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,calc(-1 * var(--s) / 2));display:flex;flex-direction:column;align-items:center;gap:8px;background:none;padding:0;min-height:0;border-radius:0}
+.enter .orb,.enter .wires{animation:in .9s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i,0) * 70ms)}
+@keyframes in{from{opacity:0}}
+.orb:active .ball{transform:scale(.96);transition:transform .15s}
+.ball{width:var(--s);height:var(--s);border-radius:50%;position:relative;display:grid;place-items:center;background:rgba(24,30,42,.55);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);animation:fl 11s ease-in-out infinite;animation-delay:var(--dl,0s)}
 .ball svg{width:36%;height:36%;position:relative}
-@keyframes fl{50%{transform:translateY(-7px)}}
-.orb.up{flex-direction:column-reverse;transform:translate(-50%,calc(-100% + var(--s) / 2)) translate(calc(var(--px,0) * var(--d,1) * 1px),calc(var(--py,0) * var(--d,1) * 1px))}
+@keyframes fl{50%{transform:translateY(-3px)}}
+.orb.up{flex-direction:column-reverse;transform:translate(-50%,calc(-100% + var(--s) / 2))}
 .orb b{max-width:110px;overflow:hidden;text-overflow:ellipsis;font:500 12px var(--mono);letter-spacing:.03em;color:#e6eefa;text-shadow:0 1px 6px #000;margin-top:4px;white-space:nowrap}
 .orb i{position:absolute;top:0;right:-2px;font:500 11px var(--mono);font-style:normal;min-width:22px;height:20px;padding:0 6px;border-radius:6px;background:var(--a);color:#06101d;display:grid;place-items:center;box-shadow:0 4px 10px rgba(0,0,0,.5)}
 .orb.add .ball{background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.45);backdrop-filter:none;animation:none}
-.orb.core .ball{background:rgba(77,163,255,.1);border-color:rgba(140,195,255,.5);animation:glow 4s ease-in-out infinite}
-@keyframes glow{50%{box-shadow:0 0 60px rgba(77,163,255,.35),inset 0 0 30px rgba(77,163,255,.12)}}
+.orb.core .ball{background:rgba(77,163,255,.1);border-color:rgba(140,195,255,.5);animation:glow 9s ease-in-out infinite}
+@keyframes glow{50%{box-shadow:0 0 48px rgba(77,163,255,.22),inset 0 0 26px rgba(77,163,255,.08)}}
 .orb.core .ball span{position:relative;display:flex;flex-direction:column;align-items:center;line-height:1}
 .orb.core strong{font:300 46px 'Space Grotesk',sans-serif}
 .orb.core em{font:400 11px var(--mono);font-style:normal;color:#cfe3ff;margin-top:6px;letter-spacing:.05em}
 .orb.core small{font:400 10px var(--mono);color:#9fb6d4;margin-top:10px}
 .listening .orb.core .ball{animation:pulse 1s infinite}
-@media(prefers-reduced-motion:reduce){.ball,.cur,.wires line.flow{animation:none}.orb{transition:none}}
+@media(prefers-reduced-motion:reduce){.ball,.cur,.wires line.flow,.enter .orb,.enter .wires{animation:none}}
 .view{display:none}.view.on{display:block}
 .row{display:flex;gap:12px;align-items:center;padding:10px 12px;margin-bottom:8px;background:var(--p);border-radius:14px;border-left:4px solid var(--c)}
 .ck{width:28px;height:28px;border-radius:9px;border:2px solid var(--c);background:none;flex:none;min-height:0;padding:0;display:grid;place-items:center}
@@ -87,6 +90,10 @@ main{position:relative;z-index:1;padding:0 16px calc(110px + env(safe-area-inset
 .cal i{display:flex;gap:2px;height:6px}.cal i span{width:6px;height:6px;border-radius:50%;background:var(--c)}
 .calhead{display:flex;align-items:center;justify-content:space-between;margin:18px 0 10px}
 .calhead h1{font-size:22px}
+.crumb{flex:1;margin:0 8px}.crumb small{display:block;font:400 11px var(--mono);color:var(--a2);text-transform:lowercase}
+.calhead>button{background:rgba(24,30,42,.6);border:1px solid rgba(255,255,255,.12);border-radius:50%;width:44px;padding:0;flex:none}
+.lst .go{font-weight:400;color:var(--mut)}
+.lst svg{opacity:.85}
 /* Eingabe */
 .dock{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(transparent,rgba(7,9,13,.92) 40%);padding:16px 12px calc(8px + env(safe-area-inset-bottom));z-index:5}
 .dock>div{max-width:720px;margin:0 auto}
@@ -106,8 +113,8 @@ dialog label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
 .acts .pri{background:var(--a);color:#06101d;font-weight:600}
 .acts .del{margin-right:auto;color:var(--a)}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(180px + env(safe-area-inset-bottom));background:var(--ink);color:#111;border-radius:99px;padding:8px 8px 8px 18px;display:none;gap:10px;align-items:center;z-index:9;max-width:calc(100% - 24px)}
-.toast.on{display:flex}.toast button{background:#111;color:#fff;min-height:36px;border-radius:99px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(180px + env(safe-area-inset-bottom));background:var(--ink);color:#111;border-radius:18px;padding:8px 8px 8px 16px;font-size:14px;line-height:1.35;width:max-content;max-width:min(440px,calc(100% - 24px));display:none;gap:10px;align-items:center;z-index:9;}
+.toast.on{display:flex}.toast button{background:#111;color:#fff;min-height:36px;border-radius:12px;flex:none}
 .set{background:var(--p);border-radius:16px;padding:16px;margin-bottom:12px}
 .set label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 .set p{margin:6px 0 0;color:var(--mut);font-size:14px}
