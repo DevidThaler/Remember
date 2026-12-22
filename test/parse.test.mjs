@@ -14,3 +14,9 @@ c('ich sollte irgendwann mal schauen ob wir im sommer nach kroatien fahren oder 
 assert.equal(nextDate('2026-01-31', 'monatlich'), '2026-03-03'); // JS-Monatsüberlauf, akzeptiert
 assert.equal(nextDate('2026-12-28', 'wöchentlich'), '2027-01-04');
 console.log('parse ok');
+import { remindAt } from '../parse.js';
+assert.equal(remindAt({ date: '2026-12-24', time: '18:00', remind: 60 }), new Date(2026, 11, 24, 17).getTime());
+assert.equal(remindAt({ date: '2026-12-24', remind: 1440 }), new Date(2026, 11, 23, 9).getTime());
+assert.equal(remindAt({ date: '2026-12-24', remind: null }), null);
+assert.equal(remindAt({ date: null, remind: 10 }), null);
+console.log('remind ok');

@@ -1,4 +1,4 @@
-import { parse, iso, fromIso, nextDate } from './parse.js';
+import { parse, iso, fromIso, nextDate, remindAt } from './parse.js';
 import { photoOfDay } from './scene.js';
 
 const $ = id => document.getElementById(id);
@@ -23,7 +23,7 @@ const fmtDay = (s, o = { weekday: 'long', day: 'numeric', month: 'long' }) => fr
 
 /* ---------- Anlegen ---------- */
 function add(r, raw, extra = {}) {
-  const it = { ...extra, id: crypto.randomUUID(), title: r.title || raw, type: r.type, date: r.date, time: r.time, rep: r.rep, area: r.area, prio: r.prio, shared: r.shared, done: false, notes: '', created: Date.now() };
+  const it = { ...extra, id: crypto.randomUUID(), title: r.title || raw, type: r.type, date: r.date, time: r.time, rep: r.rep, area: r.area, prio: r.prio, shared: r.shared, done: false, notes: '', created: Date.now(), remind: /^\s*erinner/i.test(raw) && r.date ? 0 : null };
   items.push(it); save(); render();
   if (extra.lid) return;
   toast((r.viaClaude ? 'Claude: ' : '') + `„${it.title}“ ${it.date ? 'am ' + fmtDay(it.date, { weekday: 'short', day: 'numeric', month: 'short' }) : 'gespeichert'}`, () => { items = items.filter(x => x.id !== it.id); save(); render(); });
@@ -202,6 +202,35 @@ $('v-listen').addEventListener('input', e => { if (e.target.id === 'page') { lis
 function render() { header(); ({ heute: vHeute, kalender: vKalender, listen: vListen, alle: vAlle })[view]?.(); }
 setInterval(header, 60000);
 
+/* ---------- Erinnerungen ---------- */
+// shortcut: feuert nur, solange die App offen ist oder im Hintergrund läuft; für geschlossene App Web-Push über einen Server nachrüsten.
+async function notify(it) {
+  const body = [it.date && fmtDay(it.date, { weekday: 'short', day: 'numeric', month: 'short' }), it.time && it.time + ' Uhr', it.loc].filter(Boolean).join(' · ');
+  try {
+    if (Notification.permission !== 'granted') throw 0;
+    const r = await navigator.serviceWorker?.getRegistration();
+    if (r) await r.showNotification(it.title, { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: it.id });
+    else new Notification(it.title, { body, icon: 'icon-192.png' });
+  } catch { toast(`⏰ ${it.title}${body ? ' – ' + body : ''}`); }
+}
+function checkReminders() {
+  const now = Date.now();
+  for (const it of items) {
+    const at = remindAt(it);
+    // Verpasste Erinnerungen bis 24 h nachholen, jede nur einmal; geänderte Zeit ergibt neues at und erinnert erneut.
+    if (at && at <= now && at > now - 864e5 && it.notified !== at) { it.notified = at; save(); notify(it); }
+  }
+}
+setInterval(checkReminders, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReminders(); });
+const notifState = () => $('notifState').textContent = !('Notification' in window) ? 'Dieser Browser kann keine Benachrichtigungen.' : Notification.permission === 'granted' ? 'Benachrichtigungen sind an.' : Notification.permission === 'denied' ? 'Blockiert – in den Browser-Einstellungen für diese Seite erlauben.' : 'Noch nicht erlaubt.';
+$('notifBtn').addEventListener('click', async () => {
+  try { await Notification.requestPermission(); } catch {}
+  notifState();
+  if (window.Notification?.permission === 'granted') notify({ id: 'test', title: 'Remember erinnert dich', date: null, time: null });
+});
+notifState();
+
 /* ---------- Bearbeiten (TimeTree-Stil, alles von Hand) ---------- */
 let cur = null, draft = null;
 const XTRA = [['rep', 'Wiederholung'], ['prio', 'Wichtig'], ['cd', 'Countdown'], ['loc', 'Ort'], ['url', 'URL'], ['notes', 'Notiz'], ['list', 'Aufgabenliste']];
@@ -281,7 +310,7 @@ function ics(it) {
   const d = (it.date || today()).replace(/-/g, ''), t = (it.time || '').replace(':', '');
   const dt = t ? `DTSTART:${d}T${t}00` : `DTSTART;VALUE=DATE:${d}`;
   const rr = { täglich: 'DAILY', wöchentlich: 'WEEKLY', monatlich: 'MONTHLY', jährlich: 'YEARLY' }[it.rep];
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Remember//DE', 'BEGIN:VEVENT', `UID:${it.id}@remember`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, dt, rr ? `RRULE:FREQ=${rr}` : '', `SUMMARY:${it.title.replace(/[,;\\]/g, m => '\\' + m)}`, it.endDate && !t ? `DTEND;VALUE=DATE:${iso(new Date(fromIso(it.endDate).getTime() + 864e5)).replace(/-/g, '')}` : it.endTime && t ? `DTEND:${(it.endDate || it.date).replace(/-/g, '')}T${it.endTime.replace(':', '')}00` : '', it.loc ? `LOCATION:${it.loc.replace(/[,;\\]/g, m => '\\' + m)}` : '', it.url ? `URL:${it.url}` : '', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Remember//DE', 'BEGIN:VEVENT', `UID:${it.id}@remember`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, dt, rr ? `RRULE:FREQ=${rr}` : '', `SUMMARY:${it.title.replace(/[,;\\]/g, m => '\\' + m)}`, it.endDate && !t ? `DTEND;VALUE=DATE:${iso(new Date(fromIso(it.endDate).getTime() + 864e5)).replace(/-/g, '')}` : it.endTime && t ? `DTEND:${(it.endDate || it.date).replace(/-/g, '')}T${it.endTime.replace(':', '')}00` : '', it.loc ? `LOCATION:${it.loc.replace(/[,;\\]/g, m => '\\' + m)}` : '', it.url ? `URL:${it.url}` : '', ...(it.remind != null ? ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${it.title.replace(/[,;\\]/g, m => '\\' + m)}`, `TRIGGER:-PT${it.remind}M`, 'END:VALARM'] : []), 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
 }
 $('eShare').addEventListener('click', async () => {
   const it = cur, text = `${it.title}${it.date ? ' – ' + fmtDay(it.date) : ''}${it.time ? ', ' + it.time + ' Uhr' : ''}`;
@@ -329,3 +358,4 @@ if (p.get('a') === 'sprechen') listen();
 if (p.size) history.replaceState(null, '', location.pathname);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 render();
+checkReminders();

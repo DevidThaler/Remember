@@ -58,3 +58,11 @@ export function nextDate(dateIso, rep) {
   else if (rep === 'jährlich') d.setFullYear(d.getFullYear() + 1);
   return iso(d);
 }
+
+// Zeitpunkt der Erinnerung in ms, oder null. Ganztägig: Start gilt als 9:00.
+export function remindAt(it) {
+  if (it.remind == null || !it.date || it.done) return null;
+  const [h, m] = (it.time || '09:00').split(':').map(Number), d = fromIso(it.date);
+  d.setHours(h, m, 0, 0);
+  return d.getTime() - it.remind * 60000;
+}
