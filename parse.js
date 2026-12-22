@@ -55,5 +55,6 @@ export function nextDate(dateIso, rep) {
   if (rep === 'täglich') d.setDate(d.getDate() + 1);
   else if (rep === 'wöchentlich') d.setDate(d.getDate() + 7);
   else if (rep === 'monatlich') d.setMonth(d.getMonth() + 1);
+  else if (rep === 'jährlich') d.setFullYear(d.getFullYear() + 1);
   return iso(d);
 }

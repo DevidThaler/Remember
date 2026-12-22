@@ -2,13 +2,15 @@ import { parse, iso, fromIso, nextDate } from './parse.js';
 
 const $ = id => document.getElementById(id);
 const esc = x => String(x ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const AREAS = ['Arbeit', 'Verein', 'Gemeinsam', 'Privat'];
 
 // shortcut: Daten nur in localStorage dieses Geräts; für den geteilten Bereich mit der Freundin auf Supabase-Sync umstellen.
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = () => { try { localStorage.setItem('remember.items', JSON.stringify(items)); } catch { toast('Speichern fehlgeschlagen – Sicherung exportieren!'); } };
 let items = load('remember.items', []);
 let cfg = load('remember.cfg', { end: '18:00', key: '' });
+// Labels wie in TimeTree: Name + Farbe, frei verwaltbar. Die vier ersten kennt der Sprach-Parser.
+cfg.labels ||= [['Arbeit', '#4d7cff'], ['Verein', '#ff6b4a'], ['Gemeinsam', '#ff4fa0'], ['Privat', '#ffc23d']];
+const col = n => (cfg.labels.find(l => l[0] === n) || [, '#a9adb8'])[1];
 const saveCfg = () => { try { localStorage.setItem('remember.cfg', JSON.stringify(cfg)); } catch {} };
 
 const today = () => iso(new Date());
@@ -70,11 +72,12 @@ $('toastB').addEventListener('click', () => { undoFn?.(); undoFn = null; $('toas
 
 /* ---------- Zeilen ---------- */
 function row(it, showDate) {
-  const sub = [showDate && it.date && fmtDay(it.date, { weekday: 'short', day: 'numeric', month: 'short' }), it.rep, it.type === 'note' && 'Notiz', it.notes && it.notes.slice(0, 40)].filter(Boolean).join(' · ');
-  return `<div class="row${it.done ? ' done' : ''}" style="--c:var(--${it.area})">
+  const days = it.cd && it.date ? Math.round((fromIso(it.date) - fromIso(today())) / 864e5) : null;
+  const sub = [days > 0 && `noch ${days} ${days === 1 ? 'Tag' : 'Tage'}`, showDate && it.date && fmtDay(it.date, { weekday: 'short', day: 'numeric', month: 'short' }), it.loc, it.rep, it.list?.length && `${it.list.filter(x => x.d).length}/${it.list.length}`, it.type === 'note' && 'Notiz', it.notes && it.notes.slice(0, 40)].filter(Boolean).join(' · ');
+  return `<div class="row${it.done ? ' done' : ''}" style="--c:${col(it.area)}">
     ${it.type === 'note' ? '<span class="dot"></span>' : `<button class="ck" data-ck="${it.id}" aria-label="Erledigt: ${esc(it.title)}">${it.done ? '✓' : ''}</button>`}
     <div class="tt" data-ed="${it.id}" role="button" tabindex="0">${it.prio ? '<span class="prio">!</span>' : ''}${esc(it.title)}${sub ? `<small>${esc(sub)}</small>` : ''}</div>
-    ${it.time ? `<span class="time">${esc(it.time)}</span>` : ''}</div>`;
+    ${it.time ? `<span class="time">${esc(it.time)}${it.endTime ? '–' + esc(it.endTime) : ''}</span>` : ''}</div>`;
 }
 const list = (arr, showDate, empty = 'Nichts hier.') => arr.length ? arr.map(i => row(i, showDate)).join('') : `<div class="empty">${empty}</div>`;
 const sortT = (a, b) => (a.date || '9').localeCompare(b.date || '9') || (a.time || '99').localeCompare(b.time || '99') || b.prio - a.prio;
@@ -127,7 +130,7 @@ function vKalender() {
   let h = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(d => `<b>${d}</b>`).join('');
   for (let k = 0; k < 42; k++) {
     const d = new Date(start); d.setDate(start.getDate() + k); const s = iso(d);
-    const dots = (byDay[s] || []).slice(0, 4).map(i => `<span style="--c:var(--${i.area})"></span>`).join('');
+    const dots = (byDay[s] || []).slice(0, 4).map(i => `<span style="--c:${col(i.area)}"></span>`).join('');
     h += `<button data-day="${s}" class="${d.getMonth() !== month.getMonth() ? 'out ' : ''}${s === today() ? 'today ' : ''}${s === sel ? 'sel' : ''}" aria-label="${fmtDay(s)}">${d.getDate()}<i>${dots}</i></button>`;
   }
   $('cal').innerHTML = h;
@@ -139,9 +142,9 @@ $('prevM').addEventListener('click', () => { month.setMonth(month.getMonth() - 1
 $('nextM').addEventListener('click', () => { month.setMonth(month.getMonth() + 1); vKalender(); });
 
 let filter = 'Offen';
-const FILTERS = ['Offen', ...AREAS, 'Notizen', 'Erledigt'];
 function vAlle() {
-  $('filters').innerHTML = FILTERS.map(f => `<button data-f="${f}" class="${f === filter ? 'on' : ''}">${AREAS.includes(f) ? `<span class="dot" style="--c:var(--${f})"></span>` : ''}${f}</button>`).join('');
+  const L = cfg.labels.map(l => l[0]);
+  $('filters').innerHTML = ['Offen', ...L, 'Notizen', 'Erledigt'].map(f => `<button data-f="${esc(f)}" class="${f === filter ? 'on' : ''}">${L.includes(f) ? `<span class="dot" style="--c:${col(f)}"></span>` : ''}${esc(f)}</button>`).join('');
   const s = $('search').value.toLowerCase();
   const arr = items.filter(i =>
     (filter === 'Erledigt' ? i.done : filter === 'Notizen' ? i.type === 'note' : !i.done && (filter === 'Offen' || i.area === filter)) &&
@@ -162,20 +165,73 @@ $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'
 function render() { header(); ({ heute: vHeute, kalender: vKalender, alle: vAlle })[view]?.(); }
 setInterval(header, 60000);
 
-/* ---------- Bearbeiten ---------- */
-let cur = null;
-function openEdit(id) {
-  cur = items.find(x => x.id === id); if (!cur) return;
-  $('eTitle').value = cur.title; $('eType').value = cur.type; $('eArea').value = cur.area;
-  $('eDate').value = cur.date || ''; $('eTime').value = cur.time || ''; $('eRep').value = cur.rep || '';
-  $('ePrio').value = cur.prio ? '1' : ''; $('eNotes').value = cur.notes || '';
-  $('dlg').showModal();
+/* ---------- Bearbeiten (TimeTree-Stil, alles von Hand) ---------- */
+let cur = null, draft = null;
+const XTRA = [['rep', 'Wiederholung'], ['prio', 'Wichtig'], ['cd', 'Countdown'], ['loc', 'Ort'], ['url', 'URL'], ['notes', 'Notiz'], ['list', 'Aufgabenliste']];
+const has = (d, k) => k === 'list' ? d.list?.length : k === 'cd' ? d.cd : !!d[k];
+let shown = new Set();
+function drawEdit() {
+  const d = draft;
+  document.querySelectorAll('#eType button').forEach(b => b.classList.toggle('on', b.dataset.t === d.type));
+  $('eAll').checked = !d.time; $('eNoDate').checked = !d.date;
+  $('when').hidden = !d.date;
+  $('eTime').hidden = $('eEndT').hidden = !d.time;
+  $('eLblDot').style.background = col(d.area); $('eLblName').textContent = d.area;
+  document.querySelectorAll('#extra [data-x]').forEach(e => e.hidden = !shown.has(e.dataset.x));
+  $('more').innerHTML = XTRA.filter(([k]) => !shown.has(k)).map(([k, t]) => `<button type="button" data-add="${k}">+ ${t}</button>`).join('');
+  $('eList').innerHTML = (d.list || []).map((x, i) => `<div class="chk${x.d ? ' d' : ''}"><input type="checkbox" data-li="${i}" ${x.d ? 'checked' : ''} aria-label="${esc(x.t)}"><span>${esc(x.t)}</span><button type="button" data-lx="${i}" aria-label="Entfernen">✕</button></div>`).join('');
 }
+function openEdit(id) {
+  cur = id ? items.find(x => x.id === id) : null;
+  if (id && !cur) return;
+  draft = cur ? { ...cur, list: (cur.list || []).map(x => ({ ...x })) } : { type: 'event', date: sel || today(), time: null, area: cfg.labels[0][0], list: [] };
+  shown = new Set(XTRA.map(x => x[0]).filter(k => has(draft, k)));
+  $('eTitle').value = draft.title || ''; $('eDate').value = draft.date || ''; $('eTime').value = draft.time || '';
+  $('eEnd').value = draft.endDate || ''; $('eEndT').value = draft.endTime || ''; $('eRem').value = draft.remind ?? '';
+  $('eRep').value = draft.rep || ''; $('ePrio').checked = !!draft.prio; $('eCd').checked = !!draft.cd;
+  $('eLoc').value = draft.loc || ''; $('eUrl').value = draft.url || ''; $('eNotes').value = draft.notes || '';
+  $('eDel').hidden = !cur;
+  drawEdit(); $('dlg').showModal(); if (!cur) $('eTitle').focus();
+}
+$('plus').addEventListener('click', () => openEdit(null));
+$('eType').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { draft.type = b.dataset.t; drawEdit(); } });
+$('eAll').addEventListener('change', () => { draft.time = $('eAll').checked ? null : ($('eTime').value || '09:00'); if (draft.time && !$('eTime').value) $('eTime').value = draft.time; drawEdit(); });
+$('eTime').addEventListener('change', () => { draft.time = $('eTime').value || null; });
+$('eNoDate').addEventListener('change', () => { draft.date = $('eNoDate').checked ? null : ($('eDate').value || sel || today()); $('eDate').value = draft.date || ''; drawEdit(); });
+$('eDate').addEventListener('change', () => { draft.date = $('eDate').value || null; if ($('eEnd').value && $('eEnd').value < $('eDate').value) $('eEnd').value = $('eDate').value; });
+$('more').addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (!b) return; shown.add(b.dataset.add); drawEdit(); document.querySelector(`#extra [data-x="${b.dataset.add}"] input:not(.sw),#extra [data-x="${b.dataset.add}"] textarea,#extra [data-x="${b.dataset.add}"] select`)?.focus(); });
+const addLi = () => { const t = $('eListIn').value.trim(); if (t) { draft.list.push({ t, d: false }); $('eListIn').value = ''; drawEdit(); } $('eListIn').focus(); };
+$('eListAdd').addEventListener('click', addLi);
+$('eListIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addLi(); } });
+$('eList').addEventListener('click', e => {
+  const c = e.target.closest('[data-li]'), x = e.target.closest('[data-lx]');
+  if (c) draft.list[c.dataset.li].d = c.checked; if (x) draft.list.splice(x.dataset.lx, 1); if (c || x) drawEdit();
+});
 $('dlg').addEventListener('close', () => {
-  if ($('dlg').returnValue !== 'ok' || !cur) return;
-  Object.assign(cur, { title: $('eTitle').value.trim() || cur.title, type: $('eType').value, area: $('eArea').value, date: $('eDate').value || null, time: $('eTime').value || null, rep: $('eRep').value || null, prio: !!$('ePrio').value, notes: $('eNotes').value, shared: $('eArea').value === 'Gemeinsam' });
+  if ($('dlg').returnValue !== 'ok' || !draft) return;
+  const title = $('eTitle').value.trim(); if (!title) return;
+  const date = $('eNoDate').checked ? null : $('eDate').value || null, allDay = $('eAll').checked;
+  Object.assign(draft, {
+    title, date, time: !allDay && date ? $('eTime').value || null : null,
+    endDate: date && $('eEnd').value > date ? $('eEnd').value : null, endTime: !allDay && date ? $('eEndT').value || null : null,
+    remind: $('eRem').value === '' ? null : +$('eRem').value, rep: $('eRep').value || null, prio: $('ePrio').checked, cd: $('eCd').checked,
+    loc: $('eLoc').value.trim(), url: $('eUrl').value.trim(), notes: $('eNotes').value, shared: draft.area === 'Gemeinsam'
+  });
+  if (cur) Object.assign(cur, draft);
+  else { items.push({ id: crypto.randomUUID(), done: false, created: Date.now(), ...draft }); toast(`„${title}“ gespeichert`); }
   save(); render();
 });
+// Label-Auswahl als Sheet von unten, neues Label wird sofort gewählt
+function drawLbl() {
+  $('lblList').innerHTML = cfg.labels.map(([n, c], i) => `<button type="button" class="lrow${n === draft.area ? ' on' : ''}" data-l="${i}" style="--c:${esc(c)}"><i></i><span>${esc(n)}</span><b></b></button>`).join('');
+}
+$('eLbl').addEventListener('click', () => { drawLbl(); $('lbl').showModal(); });
+$('lblList').addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (b) { draft.area = cfg.labels[b.dataset.l][0]; drawEdit(); $('lbl').close(); } });
+$('lblAdd').addEventListener('click', () => {
+  const n = $('lblNew').value.trim(); if (!n || cfg.labels.some(l => l[0] === n)) return;
+  cfg.labels.push([n, $('lblCol').value]); saveCfg(); draft.area = n; $('lblNew').value = ''; drawEdit(); $('lbl').close();
+});
+$('lblClose').addEventListener('click', () => $('lbl').close());
 $('eDel').addEventListener('click', () => {
   const it = cur, idx = items.indexOf(it);
   items.splice(idx, 1); save(); $('dlg').close(); render();
@@ -186,8 +242,8 @@ $('eDel').addEventListener('click', () => {
 function ics(it) {
   const d = (it.date || today()).replace(/-/g, ''), t = (it.time || '').replace(':', '');
   const dt = t ? `DTSTART:${d}T${t}00` : `DTSTART;VALUE=DATE:${d}`;
-  const rr = { täglich: 'DAILY', wöchentlich: 'WEEKLY', monatlich: 'MONTHLY' }[it.rep];
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Remember//DE', 'BEGIN:VEVENT', `UID:${it.id}@remember`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, dt, rr ? `RRULE:FREQ=${rr}` : '', `SUMMARY:${it.title.replace(/[,;\\]/g, m => '\\' + m)}`, 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
+  const rr = { täglich: 'DAILY', wöchentlich: 'WEEKLY', monatlich: 'MONTHLY', jährlich: 'YEARLY' }[it.rep];
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Remember//DE', 'BEGIN:VEVENT', `UID:${it.id}@remember`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, dt, rr ? `RRULE:FREQ=${rr}` : '', `SUMMARY:${it.title.replace(/[,;\\]/g, m => '\\' + m)}`, it.endDate && !t ? `DTEND;VALUE=DATE:${iso(new Date(fromIso(it.endDate).getTime() + 864e5)).replace(/-/g, '')}` : it.endTime && t ? `DTEND:${(it.endDate || it.date).replace(/-/g, '')}T${it.endTime.replace(':', '')}00` : '', it.loc ? `LOCATION:${it.loc.replace(/[,;\\]/g, m => '\\' + m)}` : '', it.url ? `URL:${it.url}` : '', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
 }
 $('eShare').addEventListener('click', async () => {
   const it = cur, text = `${it.title}${it.date ? ' – ' + fmtDay(it.date) : ''}${it.time ? ', ' + it.time + ' Uhr' : ''}`;

@@ -78,6 +78,45 @@ dialog label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 .set{background:var(--p);border-radius:16px;padding:16px;margin-bottom:12px}
 .set p{margin:6px 0 0;color:var(--mut);font-size:14px}
 .set .acts{margin-top:12px}
+[hidden]{display:none!important}
+/* Editor im TimeTree-Stil */
+.sheet{width:100%;max-width:720px;height:100%;max-height:none;margin:0 auto;border-radius:0;padding:calc(8px + env(safe-area-inset-top)) 0 calc(20px + env(safe-area-inset-bottom));background:var(--bg)}
+.sheet .bar{display:flex;justify-content:space-between;padding:0 8px}
+.ic{background:none;color:var(--a2);padding:0 10px}
+.save{background:none;color:var(--a2);font-weight:600;font-size:17px}
+.big{background:none;border:0;border-bottom:1px solid var(--p2);border-radius:0;font:700 28px Sora,sans-serif;padding:16px 20px 16px 64px}
+.seg{display:flex;gap:6px;padding:12px 20px 12px 64px}
+.seg button{border-radius:99px;font-size:14px;min-height:38px}.seg button.on{background:var(--ink);color:#111}
+.ln{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 20px 8px 0;border-bottom:1px solid var(--p2);background:none;border-radius:0;text-align:left}
+.ln.sub{border:0;min-height:52px}.ln.col{flex-direction:column;align-items:stretch;padding-left:64px}
+.ln label,.ln>span:not(.li):not(.go){flex:1;font-size:17px;color:var(--ink);margin:0}
+.li{width:64px;flex:none;text-align:center;color:var(--a2);font-size:20px}
+.ln input:not(.sw),.ln select,.ln textarea{background:none;border:0;padding:8px 0;font-size:17px}
+.ln select{width:auto;color:var(--mut)}
+.ln.sub input{flex:1;color:var(--ink)}
+.go{color:var(--mut);font-size:24px}
+.sw{appearance:none;width:52px;height:30px;min-height:0;border-radius:99px;background:#3a3f4d;position:relative;flex:none;padding:0;border:0;cursor:pointer;transition:background .2s}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .2s}
+.sw:checked{background:var(--a2)}.sw:checked::after{left:25px}
+@media(prefers-reduced-motion:reduce){.sw,.sw::after{transition:none}}
+.more{display:flex;flex-wrap:wrap;gap:8px;padding:16px 20px 0 64px}
+.more button{border-radius:99px;font-size:15px}
+.acts{padding:0 20px}
+.chk{display:flex;align-items:center;gap:10px;padding:4px 0}
+.chk input[type=checkbox]{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--a2)}
+.chk span{flex:1}.chk.d span{text-decoration:line-through;opacity:.5}
+.chk button{background:none;color:var(--mut);min-height:36px;padding:0 8px}
+.addl{display:flex;gap:8px;align-items:center;margin-top:6px}
+.addl input[type=color]{width:52px;padding:4px;flex:none}
+.pick{margin:auto 0 0;width:100%;max-width:100%;border-radius:22px 22px 0 0;padding:16px 0 calc(16px + env(safe-area-inset-bottom));max-height:85vh}
+.pick h2{text-align:center;margin:0 0 10px}
+.pick .addl,.pick .acts{padding:0 20px}
+.lrow{display:flex;align-items:center;gap:14px;width:100%;background:none;border-radius:0;padding:0 20px;min-height:56px;font-size:17px;font-weight:600;text-align:left}
+.lrow.on{background:var(--p2)}
+.lrow i{width:8px;height:28px;border-radius:4px;background:var(--c);flex:none}
+.lrow span{flex:1}.lrow b{width:24px;height:24px;border-radius:50%;border:2px solid var(--mut)}.lrow.on b{border:7px solid #fff}
+.plus{width:52px;height:52px;border-radius:50%;flex:none;padding:0;font-size:28px;background:var(--p2)}
+.cd{color:var(--a2);font-weight:600}
 </style>
 </head>
 <body>
@@ -137,6 +176,7 @@ dialog label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 <div class="prev" id="prev" aria-live="polite"></div>
 <form class="add" id="addForm">
 <input id="q" placeholder="Sag oder schreib was …" autocomplete="off" enterkeyhint="done" aria-label="Neuer Eintrag">
+<button type="button" class="plus" id="plus" aria-label="Neuer Eintrag von Hand">+</button>
 <button type="button" class="mic" id="mic" aria-label="Spracheingabe"><svg width="24" height="24" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0012 0h-2a4 4 0 01-8 0zM11 18h2v3h-2z"/></svg></button>
 </form>
 <nav class="tabs" id="tabs">
@@ -149,26 +189,41 @@ dialog label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 
 <div class="toast" id="toast" role="status"><span id="toastT"></span><button id="toastB">Rückgängig</button></div>
 
-<dialog id="dlg">
+<dialog id="dlg" class="sheet">
 <form method="dialog" id="edit">
-<h1 style="font-size:22px">Eintrag</h1>
-<label for="eTitle">Titel</label><input id="eTitle" required>
-<div class="two">
-<div><label for="eType">Art</label><select id="eType"><option value="task">Aufgabe</option><option value="event">Termin</option><option value="note">Notiz</option></select></div>
-<div><label for="eArea">Bereich</label><select id="eArea"><option>Arbeit</option><option>Verein</option><option>Gemeinsam</option><option>Privat</option></select></div>
-<div><label for="eDate">Datum</label><input id="eDate" type="date"></div>
-<div><label for="eTime">Uhrzeit</label><input id="eTime" type="time"></div>
-<div><label for="eRep">Wiederholung</label><select id="eRep"><option value="">keine</option><option>täglich</option><option>wöchentlich</option><option>monatlich</option></select></div>
-<div><label for="ePrio">Priorität</label><select id="ePrio"><option value="">normal</option><option value="1">hoch</option></select></div>
+<div class="bar"><button value="cancel" formnovalidate class="ic" aria-label="Zurück"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><button value="ok" class="save">Speichern</button></div>
+<input id="eTitle" class="big" placeholder="Titel" aria-label="Titel" required>
+<div class="seg" id="eType" role="radiogroup" aria-label="Art"><button type="button" data-t="task">Aufgabe</button><button type="button" data-t="event">Termin</button><button type="button" data-t="note">Notiz</button></div>
+<div class="ln"><span class="li">◷</span><label for="eAll">Ganztägig</label><input type="checkbox" id="eAll" class="sw"></div>
+<div id="when">
+<div class="ln sub"><span class="li">→</span><input id="eDate" type="date" aria-label="Beginn Datum"><input id="eTime" type="time" aria-label="Beginn Uhrzeit"></div>
+<div class="ln sub"><span class="li">←</span><input id="eEnd" type="date" aria-label="Ende Datum"><input id="eEndT" type="time" aria-label="Ende Uhrzeit"></div>
 </div>
-<label for="eNotes">Notizen</label><textarea id="eNotes" rows="3"></textarea>
+<div class="ln"><span class="li">📌</span><label for="eNoDate">Ohne Datum vormerken</label><input type="checkbox" id="eNoDate" class="sw"></div>
+<button type="button" class="ln" id="eLbl"><span class="li"><i class="dot" id="eLblDot"></i></span><span id="eLblName"></span><span class="go">›</span></button>
+<div class="ln"><span class="li">⏰</span><label for="eRem">Erinnerung</label><select id="eRem"><option value="">keine</option><option value="0">Zur Startzeit</option><option value="10">10 Min. vorher</option><option value="60">1 Std. vorher</option><option value="1440">1 Tag vorher</option><option value="10080">1 Woche vorher</option></select></div>
+<div id="extra">
+<div class="ln" data-x="rep"><span class="li">↻</span><label for="eRep">Wiederholung</label><select id="eRep"><option value="">keine</option><option>täglich</option><option>wöchentlich</option><option>monatlich</option><option>jährlich</option></select></div>
+<div class="ln" data-x="prio"><span class="li">!</span><label for="ePrio">Wichtig</label><input type="checkbox" id="ePrio" class="sw"></div>
+<div class="ln" data-x="cd"><span class="li">⏳</span><label for="eCd">Countdown anzeigen</label><input type="checkbox" id="eCd" class="sw"></div>
+<div class="ln" data-x="loc"><span class="li">📍</span><input id="eLoc" placeholder="Ort" aria-label="Ort"></div>
+<div class="ln" data-x="url"><span class="li">🔗</span><input id="eUrl" type="url" placeholder="https://…" aria-label="URL"></div>
+<div class="ln" data-x="notes"><span class="li">≡</span><textarea id="eNotes" rows="3" placeholder="Notiz" aria-label="Notiz"></textarea></div>
+<div class="ln col" data-x="list"><div id="eList"></div><div class="addl"><input id="eListIn" placeholder="Punkt hinzufügen" aria-label="Aufgabenliste: neuer Punkt"><button type="button" id="eListAdd">+</button></div></div>
+</div>
+<div class="more" id="more"></div>
 <div class="acts">
 <button type="button" class="del" id="eDel">Löschen</button>
 <button type="button" id="eShare">Teilen / Kalender</button>
-<button value="cancel" formnovalidate>Abbrechen</button>
-<button value="ok" class="pri">Speichern</button>
 </div>
 </form>
+</dialog>
+
+<dialog id="lbl" class="pick">
+<h2>Label wählen</h2>
+<div id="lblList"></div>
+<div class="addl"><input id="lblNew" placeholder="Neues Label" aria-label="Neues Label"><input id="lblCol" type="color" value="#2fbf71" aria-label="Farbe"><button type="button" id="lblAdd">+</button></div>
+<div class="acts"><button type="button" id="lblClose">Fertig</button></div>
 </dialog>
 
 <script type="module" src="app.js"></script>
