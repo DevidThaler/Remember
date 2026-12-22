@@ -36,6 +36,20 @@ k('Aufgabe AK Sommerlager Zelte bestellen bis Freitag', { type: 'task', lid: 'so
 k('Termin Pfadfinder Sitzung morgen 20 Uhr', { type: 'event', lid: 'pf', title: 'Sitzung', date: '2026-12-23', time: '20:00' });
 k('Erinnerung morgen 8 Uhr Material abholen', { remind: 0, date: '2026-12-23', time: '08:00', title: 'Material abholen' });
 k('Erinnerung 17 Uhr Auto holen', { remind: 0, date: '2026-12-22', time: '17:00' }); // ohne Datum: heute
-k('Notiz, Sommerlagr, Zelte', { lid: null, missing: 'Sommerlagr', title: 'Sommerlagr, Zelte' }); // Tippfehler: nichts verlieren
+k('Notiz, Sommerlagr, Zelte', { lid: 'so', title: 'Zelte' }); // kleiner Hörfehler, AK fehlt
+k('Notiz a k Sommerlager Zelte zählen', { lid: 'so', title: 'Zelte zählen' }); // „a k“ gesprochen
+k('Notiz Pfadfinder AK Preiswaten Liste', { lid: 'pw', title: 'Liste' });
+k('Notiz, Weihnachten, Kekse', { lid: null, missing: 'Weihnachten', title: 'Weihnachten, Kekse' }); // unbekannt: nichts verlieren
+k('Notiz Einkaufen gehen', { lid: null }); // zu weit weg vom Ordner Einkauf
+k('Kalender morgen 18 Uhr Zahnarzt', { type: 'event', title: 'Zahnarzt', date: '2026-12-23', time: '18:00' });
+k('Kalender Pfadfinder Lagerfeuer Samstag', { type: 'event', lid: 'pf', date: '2026-12-26' });
+k('Kalendereintrag Weihnachtsfeier 24.12.', { type: 'event', date: '2026-12-24' });
+k('Termin Friseur', { type: 'event', date: '2026-12-22' }); // ohne Datum: heute
+k('To Do Einkauf Milch', { type: 'task', lid: 'ek', title: 'Milch' });
+k('ToDo Rechnung zahlen', { type: 'task', title: 'Rechnung zahlen' });
+k('Notizen Pfadfinder Ideen fürs Lager', { type: 'note', lid: 'pf' });
+k('Notitz Pfadfinder Ideen', { type: 'note', lid: 'pf' }); // Hörfehler im ersten Wort
+k('Neue Notiz Einkauf Butter', { type: 'note', lid: 'ek', title: 'Butter' });
+k('Neuer Termin morgen 9 Uhr Werkstatt', { type: 'event', time: '09:00' });
 assert.equal(command('Morgen 18 Uhr Kino', F, now), null); // ohne Art wie bisher
 console.log('command ok');

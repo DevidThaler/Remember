@@ -52,24 +52,65 @@ export function parse(s, now = new Date()) {
 // Sprachformat „Art, Ordner, Text“: „Notiz, AK Sommerlager, Zelte zählen“.
 // Gesprochen kommen keine Kommas an, darum wird der Ordner am Namen erkannt (auch als Pfad „Pfadfinder AK Sommerlager“).
 // Ohne Art am Anfang: null, dann gilt parse() wie bisher.
-const KIND = /^\s*(notiz(?:en)?|idee|to[\s-]?dos?|aufgabe|termin|erinnerung|erinnere\s+mich(?:\s+daran)?)(?=[\s,:.\-–]|$)[\s,:.\-–]*/i;
+// Erstes Wort = Art. Auch gängige Hörfehler (Notitz, To Do, Tu Du) und „Neue/Neuer …“ davor.
+const KIND = /^\s*(?:(?:neue[rsnm]?|eine?n?)\s+)?(notit?z(?:en)?|idee|t[ou][\s-]?d[ou]s?|aufgabe|termin|kalender(?:eintrag)?|erinnerung|erinnere\s+mich(?:\s+daran)?)(?=[\s,:.\-–]|$)[\s,:.\-–]*/i;
 const norm = x => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// Wörter mit Zahl der Original-Wörter; einzelne Buchstaben („a k“) werden zusammengezogen.
+function toks(x) {
+  const out = [];
+  for (const w of norm(x).split(' ').filter(Boolean)) {
+    const last = out[out.length - 1];
+    if (w.length === 1 && /\p{L}/u.test(w) && last?.single) { last.w += w; last.n++; }
+    else out.push({ w, n: 1, single: w.length === 1 && /\p{L}/u.test(w) });
+  }
+  return out;
+}
+function lev(a, b) {
+  let p = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const c = [i];
+    for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    p = c;
+  }
+  return p[b.length];
+}
+// Passt der Anfang von R auf die Ordnerwörter c? Kleine Hörfehler sind erlaubt. Gibt Fehlerzahl oder -1.
+function fit(R, c) {
+  if (!c.length || c.length > R.length) return -1;
+  let e = 0;
+  for (let i = 0; i < c.length; i++) {
+    const a = R[i].w, b = c[i];
+    if (a === b) continue;
+    const d = b.length >= 4 ? lev(a, b) : 99;
+    if (d > (b.length >= 8 ? 2 : 1)) return -1;
+    e += d;
+  }
+  return e;
+}
 const cap = x => x ? x[0].toUpperCase() + x.slice(1) : '';
 export function command(s, folders = [], now = new Date()) {
   const m = s.match(KIND); if (!m) return null;
-  const w = m[1].toLowerCase(), kind = /^not|^idee/.test(w) ? 'note' : /^termin/.test(w) ? 'event' : /^erinner/.test(w) ? 'remind' : 'task';
+  const w = m[1].toLowerCase(), kind = /^not|^idee/.test(w) ? 'note' : /^(termin|kalender)/.test(w) ? 'event' : /^erinner/.test(w) ? 'remind' : 'task';
   let rest = s.slice(m[0].length);
   const path = f => { const out = []; for (let x = f, n = 0; x && n < 20; x = folders.find(y => y.id === x.parent), n++) out.unshift(x.name); return out; };
-  const R = norm(rest); let hit = null, len = 0;
-  for (const f of folders) for (const c of [norm(f.name), norm(path(f).join(' '))])
-    if (c && (R === c || R.startsWith(c + ' ')) && c.length > len) { hit = f; len = c.length; }
+  const R = toks(rest); let hit = null, best = [0, 0, -9];
+  for (const f of folders) {
+    const name = toks(f.name).map(t => t.w), cands = [name, toks(path(f).join(' ')).map(t => t.w)];
+    if (name.length > 1 && name[0].length <= 2) cands.push(name.slice(1)); // „AK“ darf fehlen
+    for (const c of cands) {
+      const e = fit(R, c); if (e < 0) continue;
+      const score = [c.length, c.join('').length, -e];
+      if (score[0] > best[0] || (score[0] === best[0] && (score[2] > best[2] || (score[2] === best[2] && score[1] > best[1])))) { hit = f; best = score; }
+    }
+  }
   let missing = null;
-  if (hit) rest = rest.replace(new RegExp(`^(?:[^\\p{L}\\p{N}]*[\\p{L}\\p{N}]+){${len ? norm(rest).slice(0, len).split(' ').length : 0}}[^\\p{L}\\p{N}]*`, 'u'), '');
+  if (hit) { const n = R.slice(0, best[0]).reduce((a, t) => a + t.n, 0); rest = rest.replace(new RegExp(`^(?:[^\\p{L}\\p{N}]*[\\p{L}\\p{N}]+){${n}}[^\\p{L}\\p{N}]*`, 'u'), ''); }
   else if (rest.includes(',')) missing = rest.split(',')[0].trim();
   const r = parse(rest, now);
   const out = { ...r, lid: hit ? hit.id : null, missing, sure: true };
   if (kind === 'note') return { ...out, type: 'note', title: cap(rest.trim()), date: null, time: null, rep: null };
   if (kind === 'remind') return { ...out, type: r.time ? 'event' : 'task', date: r.date || iso(now), remind: 0 };
+  if (kind === 'event') return { ...out, type: 'event', date: r.date || iso(now) }; // Kalender ohne Datum: heute
   return { ...out, type: kind };
 }
 

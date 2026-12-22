@@ -57,7 +57,8 @@ async function submit(text) {
 }
 
 function preview() {
-  const v = $('q').value.trim();
+  const q = $('q'); q.style.height = 'auto'; q.style.height = q.scrollHeight + 2 + 'px'; // Feld wächst mit dem Text
+  const v = q.value.trim();
   if (!v) { $('prev').innerHTML = ''; return; }
   const c = command(v, lists), r = c || parse(v);
   const bits = [{ task: 'To-do', event: 'Termin', note: 'Notiz' }[r.type], c && (c.lid ? '▸ ' + fpath(c.lid) : 'ohne Ordner'), c?.remind === 0 && 'Erinnerung', r.date && fmtDay(r.date, { weekday: 'short', day: 'numeric', month: 'short' }), r.time, r.rep, r.area, r.prio && 'wichtig', !r.sure && (cfg.key ? 'Claude hilft' : 'unsicher')].filter(Boolean);
@@ -66,20 +67,55 @@ function preview() {
 
 $('addForm').addEventListener('submit', e => { e.preventDefault(); submit($('q').value); });
 $('q').addEventListener('input', preview);
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('addForm').requestSubmit(); } });
 
 /* ---------- Sprache ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
+let rec = null, recStop = null;
+// Schreibt ins Eingabefeld (nicht speichern). Hört zu, bis du wieder tippst oder 2,5 s nach dem letzten Wort Ruhe ist (ohne Sprechen: 10 s).
+// Android beendet die Erkennung oft selbst nach kurzer Pause; dann wird still neu gestartet.
 function listen() {
   if (!SR) { $('q').focus(); toast('Kein Mikro im Browser – nutz das Mikro der Tastatur'); return; }
-  if (rec) { rec.stop(); return; }
-  rec = new SR(); rec.lang = 'de-DE'; rec.interimResults = true;
-  document.body.classList.add('listening');
-  let final = '';
-  rec.onresult = e => { final = [...e.results].map(x => x[0].transcript).join(' '); $('q').value = final; preview(); };
-  rec.onerror = e => toast(e.error === 'not-allowed' ? 'Mikrofon nicht erlaubt' : 'Nicht verstanden');
-  rec.onend = () => { document.body.classList.remove('listening'); rec = null; if (final) submit(final); };
-  rec.start();
+  if (recStop) { recStop(); return; }
+  let done = '', seg = '', live = '', ended = false, quiet;
+  const pick = res => { // von mehreren Vorschlägen den nehmen, der einen Ordner trifft
+    const alts = [...res].map(x => x.transcript);
+    return alts.find(t => command(((done + ' ' + t).trim()), lists)?.lid) || alts[0] || '';
+  };
+  const text = () => (done + ' ' + live).replace(/\s+/g, ' ').trim();
+  const wait = ms => { clearTimeout(quiet); quiet = setTimeout(() => recStop?.(), ms); };
+  const finish = () => {
+    if (ended) return; ended = true; clearTimeout(quiet); recStop = null;
+    document.body.classList.remove('listening');
+    const r = rec; rec = null; try { r?.stop(); } catch {}
+    $('q').value = text(); preview(); // nur ins Feld schreiben – abschicken machst du selbst
+  };
+  recStop = finish;
+  const start = () => {
+    rec = new SR(); rec.lang = 'de-DE'; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 5;
+    rec.onresult = e => {
+      live = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) {
+          const t = pick(r).trim(); if (!t || done.endsWith(t)) continue;
+          // manche Android-Handys schicken denselben Satz wachsend nochmal: dann ersetzen statt anhängen
+          if (seg && t.toLowerCase().startsWith(seg.toLowerCase())) done = done.slice(0, done.length - seg.length).trim();
+          done = (done + ' ' + t).trim(); seg = t;
+        }
+        else live += r[0].transcript;
+      }
+      $('q').value = text(); preview(); wait(2500);
+    };
+    rec.onerror = e => {
+      if (e.error === 'no-speech' || e.error === 'aborted') return;
+      toast(e.error === 'not-allowed' ? 'Mikrofon nicht erlaubt' : 'Nicht verstanden'); finish();
+    };
+    rec.onend = () => { if (ended) return; if (live) { done = text(); live = ''; } try { start(); } catch { finish(); } };
+    rec.start();
+  };
+  document.body.classList.add('listening'); $('q').value = ''; wait(10000); toast('Ich höre zu – danach prüfen und abschicken');
+  try { start(); } catch { finish(); }
 }
 $('mic').addEventListener('click', listen);
 
