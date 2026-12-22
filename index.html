@@ -78,6 +78,7 @@ dialog label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(180px + env(safe-area-inset-bottom));background:var(--ink);color:#111;border-radius:99px;padding:8px 8px 8px 18px;display:none;gap:10px;align-items:center;z-index:9;max-width:calc(100% - 24px)}
 .toast.on{display:flex}.toast button{background:#111;color:#fff;min-height:36px;border-radius:99px}
 .set{background:var(--p);border-radius:16px;padding:16px;margin-bottom:12px}
+.set label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 .set p{margin:6px 0 0;color:var(--mut);font-size:14px}
 .set .acts{margin-top:12px}
 [hidden]{display:none!important}
@@ -159,6 +160,10 @@ dialog label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 <h2>Erinnerungen</h2>
 <div class="set"><p style="margin:0">Remember meldet sich zur eingestellten Zeit, solange die App offen ist oder im Hintergrund läuft. Ganz zuverlässig: Eintrag öffnen → „Teilen / Kalender“, dann erinnert dein Kalender.</p>
 <div class="acts"><button id="notifBtn">Benachrichtigungen erlauben</button></div><p id="notifState"></p></div>
+<div class="set"><p style="margin:0"><b>Auch bei geschlossener App:</b> über deinen Server01.</p>
+<label for="srv">Server-Adresse</label><input id="srv" type="url" placeholder="https://…" autocomplete="off">
+<label for="srvKey">Server-Schlüssel</label><input id="srvKey" type="password" autocomplete="off" placeholder="steht im Log von Server01">
+<div class="acts"><button id="pushBtn">Verbinden</button></div><p id="pushState"></p></div>
 <h2>Claude-Fallback</h2>
 <div class="set">
 <label for="apiKey">Claude-API-Schlüssel</label>

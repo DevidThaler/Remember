@@ -1,0 +1,61 @@
+// Remember-Push: merkt sich Erinnerungen pro Handy und schickt sie per Web-Push zur richtigen Zeit.
+// Läuft auf Server01, ohne Datenbank: alles in data.json neben dieser Datei.
+import http from 'node:http';
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+import { generateVAPIDKeys, setVapidDetails, sendNotification } from 'web-push';
+
+const FILE = new URL('./data.json', import.meta.url);
+const PORT = +process.env.PORT || 8787;
+const db = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : {};
+if (!db.vapid) db.vapid = generateVAPIDKeys();
+if (!db.token) db.token = crypto.randomBytes(9).toString('base64url');
+db.devices ||= {};
+const persist = () => fs.writeFileSync(FILE, JSON.stringify(db));
+persist();
+setVapidDetails('mailto:remember@localhost', db.vapid.publicKey, db.vapid.privateKey);
+
+// Fällige Erinnerungen eines Geräts: noch nicht gesendet, Zeitpunkt erreicht, höchstens 24 h verspätet.
+export const due = (rem, now) => rem.filter(r => !r.sent && r.at <= now && r.at > now - 864e5);
+
+async function tick() {
+  const now = Date.now();
+  for (const [key, dev] of Object.entries(db.devices)) {
+    for (const r of due(dev.rem, now)) {
+      r.sent = true;
+      try { await sendNotification(dev.sub, JSON.stringify({ title: r.title, body: r.body, tag: r.id })); }
+      catch (e) { if (e.statusCode === 404 || e.statusCode === 410) { delete db.devices[key]; break; } console.warn('push', e.statusCode || e.message); }
+    }
+  }
+  persist();
+}
+
+const send = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, x-token' }); res.end(JSON.stringify(obj)); };
+
+const server = http.createServer((req, res) => {
+  if (req.method === 'OPTIONS') return send(res, 204, {});
+  const u = new URL(req.url, 'http://x');
+  if (req.method === 'GET' && u.pathname === '/vapid') return send(res, 200, { key: db.vapid.publicKey });
+  if (req.headers['x-token'] !== db.token) return send(res, 401, { error: 'Falscher Schlüssel' });
+  if (req.method === 'POST' && u.pathname === '/sync') {
+    let body = '';
+    req.on('data', c => { body += c; if (body.length > 1e6) req.destroy(); });
+    req.on('end', () => {
+      try {
+        const { sub, rem } = JSON.parse(body);
+        if (!sub?.endpoint || !Array.isArray(rem)) throw 0;
+        const key = crypto.createHash('sha256').update(sub.endpoint).digest('hex');
+        const old = new Map((db.devices[key]?.rem || []).map(r => [r.id + r.at, r.sent]));
+        db.devices[key] = { sub, rem: rem.slice(0, 2000).map(r => ({ id: String(r.id), at: +r.at, title: String(r.title).slice(0, 200), body: String(r.body || '').slice(0, 300), sent: old.get(String(r.id) + +r.at) || false })) };
+        persist(); send(res, 200, { ok: true, count: db.devices[key].rem.length });
+      } catch { send(res, 400, { error: 'Ungültige Daten' }); }
+    });
+    return;
+  }
+  send(res, 404, { error: 'Nicht gefunden' });
+});
+
+if (process.argv[1] === new URL(import.meta.url).pathname) {
+  server.listen(PORT, () => console.log(`Remember-Push läuft auf Port ${PORT}\nSchlüssel für die App: ${db.token}`));
+  setInterval(tick, 30000); tick();
+}

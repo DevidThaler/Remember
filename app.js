@@ -6,7 +6,7 @@ const esc = x => String(x ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0)
 
 // shortcut: Daten nur in localStorage dieses Geräts; für den geteilten Bereich mit der Freundin auf Supabase-Sync umstellen.
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const save = () => { try { localStorage.setItem('remember.items', JSON.stringify(items)); } catch { toast('Speichern fehlgeschlagen – Sicherung exportieren!'); } };
+const save = () => { queueSync(); try { localStorage.setItem('remember.items', JSON.stringify(items)); } catch { toast('Speichern fehlgeschlagen – Sicherung exportieren!'); } };
 let items = load('remember.items', []);
 let cfg = load('remember.cfg', { end: '18:00', key: '' });
 // Labels wie in TimeTree: Name + Farbe, frei verwaltbar. Die vier ersten kennt der Sprach-Parser.
@@ -230,6 +230,33 @@ $('notifBtn').addEventListener('click', async () => {
   if (window.Notification?.permission === 'granted') notify({ id: 'test', title: 'Remember erinnert dich', date: null, time: null });
 });
 notifState();
+
+// Push über Server01: Erinnerungen dort hinterlegen, damit sie auch bei geschlossener App kommen.
+const bodyOf = it => [it.date && fmtDay(it.date, { weekday: 'short', day: 'numeric', month: 'short' }), it.time && it.time + ' Uhr', it.loc].filter(Boolean).join(' · ');
+const b64 = s => Uint8Array.from(atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+let syncT;
+function queueSync() { clearTimeout(syncT); syncT = setTimeout(() => pushSync().catch(e => console.warn('sync', e)), 1500); }
+async function pushSync(loud) {
+  const say = t => { if (loud) $('pushState').textContent = t; };
+  if (!cfg.server || !cfg.token) return say('Adresse und Schlüssel eintragen.');
+  if (window.Notification?.permission !== 'granted') return say('Erst oben Benachrichtigungen erlauben.');
+  const reg = await navigator.serviceWorker?.getRegistration();
+  if (!reg?.pushManager) return say('Push geht nur in der installierten App.');
+  const base = cfg.server.replace(/\/+$/, '');
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) { const { key } = await (await fetch(base + '/vapid')).json(); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) }); }
+  const now = Date.now();
+  const rem = items.map(it => ({ it, at: remindAt(it) })).filter(x => x.at && x.at > now - 864e5).map(({ it, at }) => ({ id: it.id, at, title: it.title, body: bodyOf(it) }));
+  const r = await fetch(base + '/sync', { method: 'POST', headers: { 'content-type': 'application/json', 'x-token': cfg.token }, body: JSON.stringify({ sub, rem }) });
+  const j = await r.json().catch(() => ({}));
+  $('pushState').textContent = r.ok ? `Verbunden, ${j.count} Erinnerung${j.count === 1 ? '' : 'en'} auf Server01.` : 'Fehler: ' + (j.error || r.status);
+}
+$('srv').value = cfg.server || '';
+$('pushBtn').addEventListener('click', () => {
+  cfg.server = $('srv').value.trim(); cfg.token = $('srvKey').value.trim() || cfg.token; $('srvKey').value = ''; saveCfg();
+  $('pushState').textContent = 'Verbinde …';
+  pushSync(true).catch(e => { $('pushState').textContent = 'Server nicht erreichbar: ' + (e.message || e); });
+});
 
 /* ---------- Bearbeiten (TimeTree-Stil, alles von Hand) ---------- */
 let cur = null, draft = null;
