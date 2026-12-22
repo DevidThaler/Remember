@@ -1,4 +1,5 @@
 import { parse, iso, fromIso, nextDate } from './parse.js';
+import { sceneOfDay } from './scene.js';
 
 const $ = id => document.getElementById(id);
 const esc = x => String(x ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -11,15 +12,20 @@ let cfg = load('remember.cfg', { end: '18:00', key: '' });
 // Labels wie in TimeTree: Name + Farbe, frei verwaltbar. Die vier ersten kennt der Sprach-Parser.
 cfg.labels ||= [['Arbeit', '#4d7cff'], ['Verein', '#ff6b4a'], ['Gemeinsam', '#ff4fa0'], ['Privat', '#ffc23d']];
 const col = n => (cfg.labels.find(l => l[0] === n) || [, '#a9adb8'])[1];
+// Listen wie in Microsoft To Do, jede mit einer freien Notizseite wie in OneNote.
+let lists = load('remember.lists', [{ id: 'einkauf', name: 'Einkauf', page: '' }, { id: 'ideen', name: 'Ideen', page: '' }]);
+const saveLists = () => { try { localStorage.setItem('remember.lists', JSON.stringify(lists)); } catch { toast('Speichern fehlgeschlagen – Sicherung exportieren!'); } };
+const lname = id => lists.find(l => l.id === id)?.name;
 const saveCfg = () => { try { localStorage.setItem('remember.cfg', JSON.stringify(cfg)); } catch {} };
 
 const today = () => iso(new Date());
 const fmtDay = (s, o = { weekday: 'long', day: 'numeric', month: 'long' }) => fromIso(s).toLocaleDateString('de-DE', o);
 
 /* ---------- Anlegen ---------- */
-function add(r, raw) {
-  const it = { id: crypto.randomUUID(), title: r.title || raw, type: r.type, date: r.date, time: r.time, rep: r.rep, area: r.area, prio: r.prio, shared: r.shared, done: false, notes: '', created: Date.now() };
+function add(r, raw, extra = {}) {
+  const it = { ...extra, id: crypto.randomUUID(), title: r.title || raw, type: r.type, date: r.date, time: r.time, rep: r.rep, area: r.area, prio: r.prio, shared: r.shared, done: false, notes: '', created: Date.now() };
   items.push(it); save(); render();
+  if (extra.lid) return;
   toast((r.viaClaude ? 'Claude: ' : '') + `„${it.title}“ ${it.date ? 'am ' + fmtDay(it.date, { weekday: 'short', day: 'numeric', month: 'short' }) : 'gespeichert'}`, () => { items = items.filter(x => x.id !== it.id); save(); render(); });
 }
 
@@ -73,7 +79,7 @@ $('toastB').addEventListener('click', () => { undoFn?.(); undoFn = null; $('toas
 /* ---------- Zeilen ---------- */
 function row(it, showDate) {
   const days = it.cd && it.date ? Math.round((fromIso(it.date) - fromIso(today())) / 864e5) : null;
-  const sub = [days > 0 && `noch ${days} ${days === 1 ? 'Tag' : 'Tage'}`, showDate && it.date && fmtDay(it.date, { weekday: 'short', day: 'numeric', month: 'short' }), it.loc, it.rep, it.list?.length && `${it.list.filter(x => x.d).length}/${it.list.length}`, it.type === 'note' && 'Notiz', it.notes && it.notes.slice(0, 40)].filter(Boolean).join(' · ');
+  const sub = [view !== 'listen' && lname(it.lid), days > 0 && `noch ${days} ${days === 1 ? 'Tag' : 'Tage'}`, showDate && it.date && fmtDay(it.date, { weekday: 'short', day: 'numeric', month: 'short' }), it.loc, it.rep, it.list?.length && `${it.list.filter(x => x.d).length}/${it.list.length}`, it.type === 'note' && 'Notiz', it.notes && it.notes.slice(0, 40)].filter(Boolean).join(' · ');
   return `<div class="row${it.done ? ' done' : ''}" style="--c:${col(it.area)}">
     ${it.type === 'note' ? '<span class="dot"></span>' : `<button class="ck" data-ck="${it.id}" aria-label="Erledigt: ${esc(it.title)}">${it.done ? '✓' : ''}</button>`}
     <div class="tt" data-ed="${it.id}" role="button" tabindex="0">${it.prio ? '<span class="prio">!</span>' : ''}${esc(it.title)}${sub ? `<small>${esc(sub)}</small>` : ''}</div>
@@ -97,22 +103,21 @@ function toggle(id) {
 }
 
 /* ---------- Ansichten ---------- */
+let sceneDay = '';
 function header() {
-  const now = new Date();
+  const now = new Date(), h = now.getHours();
   $('hDate').textContent = now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
-  const [h, m] = (cfg.end || '18:00').split(':').map(Number);
-  const left = (h * 60 + m) - (now.getHours() * 60 + now.getMinutes());
-  const weekend = now.getDay() === 0 || now.getDay() === 6;
-  $('hTitle').textContent = weekend ? 'Wochenende' : left > 0 ? `Feierabend in ${Math.floor(left / 60)} h ${String(left % 60).padStart(2, '0')}` : 'Feierabend';
+  $('hTitle').textContent = h < 11 ? 'Guten Morgen' : h < 18 ? 'Servus' : 'Guten Abend';
   const open = items.filter(i => !i.done && i.type !== 'note' && i.date && i.date <= today()).length;
   $('hSub').textContent = open ? `${open} offen für heute` : 'Heute ist alles erledigt';
+  if (sceneDay !== today()) { sceneDay = today(); const [name, svg] = sceneOfDay(fromIso(today()).getTime()); $('scene').innerHTML = svg; $('hPlace').textContent = name; }
 }
 
 function vHeute() {
   const t = today(), act = items.filter(i => i.type !== 'note');
   const late = act.filter(i => !i.done && i.date && i.date < t).sort(sortT);
   const now = act.filter(i => i.date === t && (!i.done || i.doneAt > Date.now() - 864e5)).sort(sortT);
-  const inbox = items.filter(i => !i.done && !i.date && i.type !== 'note').sort((a, b) => b.prio - a.prio || b.created - a.created);
+  const inbox = items.filter(i => !i.done && !i.date && !i.lid && i.type !== 'note').sort((a, b) => b.prio - a.prio || b.created - a.created);
   const week = act.filter(i => !i.done && i.date > t && i.date <= iso(new Date(Date.now() + 7 * 864e5))).sort(sortT);
   $('v-heute').innerHTML =
     (late.length ? `<h2>Überfällig</h2>${list(late, true)}` : '') +
@@ -162,7 +167,39 @@ function show(v) {
   render();
 }
 $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) show(b.dataset.v); });
-function render() { header(); ({ heute: vHeute, kalender: vKalender, alle: vAlle })[view]?.(); }
+let openList = null;
+const ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>';
+function vListen() {
+  const l = lists.find(x => x.id === openList);
+  if (!l) {
+    $('v-listen').innerHTML = '<h2>Meine Listen</h2>' + lists.map(l => `<button class="lst" data-ol="${esc(l.id)}">${ICO}<span>${esc(l.name)}</span><em>${items.filter(i => i.lid === l.id && !i.done).length || ''}</em></button>`).join('') +
+      '<form class="addl" id="nlForm"><input id="nlName" placeholder="Neue Liste" aria-label="Neue Liste" autocomplete="off"><button aria-label="Liste anlegen">+</button></form>';
+    return;
+  }
+  const arr = items.filter(i => i.lid === l.id), open = arr.filter(i => !i.done).sort(sortT), done = arr.filter(i => i.done);
+  $('v-listen').innerHTML = `<div class="calhead"><button data-ol="" aria-label="Zurück zu allen Listen">‹</button><h1>${esc(l.name)}</h1><button data-dl="${esc(l.id)}" aria-label="Liste löschen">✕</button></div>
+    <form class="addl" id="ntForm"><input id="ntIn" placeholder="Aufgabe hinzufügen" aria-label="Aufgabe hinzufügen" autocomplete="off"><button aria-label="Hinzufügen">+</button></form>
+    ${list(open, true, 'Noch leer. Oben eintippen.')}
+    ${done.length ? `<details><summary>Erledigt (${done.length})</summary>${list(done, true)}</details>` : ''}
+    <h2>Notizseite</h2><textarea id="page" class="page" placeholder="Freier Text wie in OneNote: Ideen, Infos, Protokolle …" aria-label="Notizseite">${esc(l.page)}</textarea>`;
+}
+$('v-listen').addEventListener('click', e => {
+  const o = e.target.closest('[data-ol]'), d = e.target.closest('[data-dl]');
+  if (o) { openList = o.dataset.ol || null; vListen(); }
+  if (d) {
+    const i = lists.findIndex(x => x.id === d.dataset.dl), l = lists[i], gone = items.filter(x => x.lid === l.id);
+    lists.splice(i, 1); items = items.filter(x => x.lid !== l.id); openList = null; saveLists(); save(); render();
+    toast(`Liste „${l.name}“ gelöscht`, () => { lists.splice(i, 0, l); items.push(...gone); saveLists(); save(); render(); });
+  }
+});
+$('v-listen').addEventListener('submit', e => {
+  e.preventDefault();
+  if (e.target.id === 'nlForm') { const n = $('nlName').value.trim(); if (!n) return; const id = crypto.randomUUID(); lists.push({ id, name: n, page: '' }); saveLists(); openList = id; vListen(); $('ntIn').focus(); }
+  if (e.target.id === 'ntForm') { const t = $('ntIn').value.trim(); if (!t) return; const r = parse(t); add({ ...r, type: r.type === 'note' ? 'note' : r.time ? 'event' : 'task', area: r.area }, t, { lid: openList }); $('ntIn').focus(); }
+});
+$('v-listen').addEventListener('input', e => { if (e.target.id === 'page') { lists.find(x => x.id === openList).page = e.target.value; saveLists(); } });
+
+function render() { header(); ({ heute: vHeute, kalender: vKalender, listen: vListen, alle: vAlle })[view]?.(); }
 setInterval(header, 60000);
 
 /* ---------- Bearbeiten (TimeTree-Stil, alles von Hand) ---------- */
@@ -190,6 +227,7 @@ function openEdit(id) {
   $('eEnd').value = draft.endDate || ''; $('eEndT').value = draft.endTime || ''; $('eRem').value = draft.remind ?? '';
   $('eRep').value = draft.rep || ''; $('ePrio').checked = !!draft.prio; $('eCd').checked = !!draft.cd;
   $('eLoc').value = draft.loc || ''; $('eUrl').value = draft.url || ''; $('eNotes').value = draft.notes || '';
+  $('eLid').innerHTML = '<option value="">keine</option>' + lists.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join(''); $('eLid').value = draft.lid || (view === 'listen' && openList) || '';
   $('eDel').hidden = !cur;
   drawEdit(); $('dlg').showModal(); if (!cur) $('eTitle').focus();
 }
@@ -215,7 +253,7 @@ $('dlg').addEventListener('close', () => {
     title, date, time: !allDay && date ? $('eTime').value || null : null,
     endDate: date && $('eEnd').value > date ? $('eEnd').value : null, endTime: !allDay && date ? $('eEndT').value || null : null,
     remind: $('eRem').value === '' ? null : +$('eRem').value, rep: $('eRep').value || null, prio: $('ePrio').checked, cd: $('eCd').checked,
-    loc: $('eLoc').value.trim(), url: $('eUrl').value.trim(), notes: $('eNotes').value, shared: draft.area === 'Gemeinsam'
+    lid: $('eLid').value || null, loc: $('eLoc').value.trim(), url: $('eUrl').value.trim(), notes: $('eNotes').value, shared: draft.area === 'Gemeinsam'
   });
   if (cur) Object.assign(cur, draft);
   else { items.push({ id: crypto.randomUUID(), done: false, created: Date.now(), ...draft }); toast(`„${title}“ gespeichert`); }
@@ -256,8 +294,6 @@ $('eShare').addEventListener('click', async () => {
 });
 
 /* ---------- Einstellungen ---------- */
-$('endTime').value = cfg.end;
-$('endTime').addEventListener('change', () => { cfg.end = $('endTime').value || '18:00'; saveCfg(); header(); });
 $('keyState').textContent = cfg.key ? 'Schlüssel gespeichert.' : 'Kein Schlüssel – nur Regel-Parser aktiv.';
 $('saveKey').addEventListener('click', () => { cfg.key = $('apiKey').value.trim() || cfg.key; $('apiKey').value = ''; saveCfg(); $('keyState').textContent = cfg.key ? 'Schlüssel gespeichert.' : 'Kein Schlüssel.'; });
 $('testKey').addEventListener('click', async () => {

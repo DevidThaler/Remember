@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Remember</title>
-<meta name="claude:search" content="Persönliche To-do- und Kalender-App mit deutscher Spracheingabe. Man tippt oder spricht Sätze wie „Morgen 18 Uhr Vereinssitzung“, die App macht daraus Aufgaben, Termine oder Notizen in farbigen Bereichen. Dunkles Design mit Alpenglühen-Kopf, Heute-Ansicht, Monatskalender und Suche. Ähnlich wie Todoist oder TickTick.">
+<meta name="claude:search" content="Persönliche App aus Kalender, To-do-Listen und Notizseiten mit deutscher Spracheingabe. Man tippt oder spricht Sätze wie „Morgen 18 Uhr Vereinssitzung“ oder legt Einträge von Hand mit Labels, Ort und Checkliste an. Dunkles Design, oben täglich wechselnde Südtiroler Berglandschaften. Ähnlich wie eine Mischung aus TimeTree, Microsoft To Do und OneNote.">
 <meta name="theme-color" content="#0f1116">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -24,10 +24,11 @@ button{cursor:pointer;border:0;background:var(--p2);border-radius:12px;min-heigh
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--a2);outline-offset:2px}
 input,select,textarea{width:100%;font-size:16px;background:var(--p2);border:1px solid #3a3f4d;border-radius:12px;padding:12px 14px;min-height:46px}
 main{padding:0 16px calc(170px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
-.top{position:relative;margin:0 -16px;padding:calc(18px + env(safe-area-inset-top)) 20px 34px;color:#fff;overflow:hidden}
+.top{position:relative;min-height:calc(210px + env(safe-area-inset-top));margin:0 -16px;padding:calc(18px + env(safe-area-inset-top)) 20px 60px;text-shadow:0 1px 6px #0006;color:#fff;overflow:hidden}
 .top svg{position:absolute;inset:0;width:100%;height:100%}
 .top>*{position:relative}
-.top small{opacity:.9}
+.top small{opacity:.95;display:block}
+.top .place{position:absolute;right:16px;bottom:34px;font-size:12px;opacity:.8}
 .top h1{font-size:clamp(26px,7vw,34px);margin:4px 0}
 .view{display:none}.view.on{display:block}
 .row{display:flex;gap:12px;align-items:center;padding:10px 12px;margin-bottom:8px;background:var(--p);border-radius:14px;border-left:4px solid var(--c)}
@@ -61,7 +62,7 @@ main{padding:0 16px calc(170px + env(safe-area-inset-bottom));max-width:720px;ma
 @media(prefers-reduced-motion:reduce){.mic.live{animation:none;outline:3px solid #fff}}
 .prev{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;font-size:13px}
 .prev span{background:var(--p2);border-radius:99px;padding:4px 10px}
-.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:8px}
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:8px}
 .tabs button{background:none;font-size:13px;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0}
 .tabs button.on{color:var(--ink)}
 .tabs svg{width:22px;height:22px}
@@ -116,23 +117,22 @@ dialog label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 .lrow i{width:8px;height:28px;border-radius:4px;background:var(--c);flex:none}
 .lrow span{flex:1}.lrow b{width:24px;height:24px;border-radius:50%;border:2px solid var(--mut)}.lrow.on b{border:7px solid #fff}
 .plus{width:52px;height:52px;border-radius:50%;flex:none;padding:0;font-size:28px;background:var(--p2)}
-.cd{color:var(--a2);font-weight:600}
+.lst{display:flex;align-items:center;gap:12px;width:100%;background:var(--p);border-radius:14px;margin-bottom:8px;min-height:56px;padding:0 16px;text-align:left;font-size:17px}
+.lst span{flex:1}.lst em{font-style:normal;color:var(--mut)}
+.lst svg{width:20px;height:20px;color:var(--a2);flex:none}
+#v-listen .addl{margin:0 0 12px}
+#v-listen details{margin-top:14px}#v-listen summary{cursor:pointer;color:var(--mut);font-weight:600;padding:8px 0;min-height:44px}
+.page{min-height:220px;line-height:1.6;background:var(--p);border-color:transparent}
 </style>
 </head>
 <body>
 <main>
 <header class="top">
-<svg viewBox="0 0 400 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5e57"/><stop offset="1" stop-color="#ff9a5c"/></linearGradient>
-<linearGradient id="rock" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd0b8"/><stop offset="1" stop-color="#e86a62"/></linearGradient></defs>
-<rect width="400" height="170" fill="url(#sky)"/>
-<path d="M0 150 L50 98 L78 112 L118 62 L140 80 L160 52 L188 92 L220 70 L256 108 L298 58 L328 88 L362 74 L400 104 L400 170 L0 170Z" fill="url(#rock)" opacity=".75"/>
-<path d="M118 62 L140 80 L130 150 L100 150Z M298 58 L328 88 L313 150 L283 150Z" fill="#c4474a" opacity=".45"/>
-<path d="M0 170 L0 145 C75 125 140 155 212 137 C288 121 350 143 400 131 L400 170Z" fill="#0f1116"/>
-</svg>
+<svg id="scene" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
 <small id="hDate"></small>
 <h1 id="hTitle">Remember</h1>
 <small id="hSub"></small>
+<small class="place" id="hPlace"></small>
 </header>
 
 <section class="view on" id="v-heute"></section>
@@ -144,6 +144,8 @@ dialog label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 <div id="selList"></div>
 </section>
 
+<section class="view" id="v-listen"></section>
+
 <section class="view" id="v-alle">
 <h2>Suchen</h2>
 <input id="search" type="search" placeholder="Aufgaben, Termine, Notizen" autocomplete="off">
@@ -153,8 +155,6 @@ dialog label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 </section>
 
 <section class="view" id="v-mehr">
-<h2>Feierabend</h2>
-<div class="set"><label for="endTime">Normales Arbeitsende</label><input id="endTime" type="time" value="18:00"><p>Für den Countdown in der Heute-Ansicht.</p></div>
 <h2>Claude-Fallback</h2>
 <div class="set">
 <label for="apiKey">Claude-API-Schlüssel</label>
@@ -182,6 +182,7 @@ dialog label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 <nav class="tabs" id="tabs">
 <button data-v="heute" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12l9-8 9 8M5 10v10h14V10"/></svg>Heute</button>
 <button data-v="kalender"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Kalender</button>
+<button data-v="listen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8l1.5 1.5L12 7M8 14l1.5 1.5L12 13M14 8h3M14 14h3"/></svg>Listen</button>
 <button data-v="alle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Alles</button>
 <button data-v="mehr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Mehr</button>
 </nav>
@@ -200,6 +201,7 @@ dialog label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 <div class="ln sub"><span class="li">←</span><input id="eEnd" type="date" aria-label="Ende Datum"><input id="eEndT" type="time" aria-label="Ende Uhrzeit"></div>
 </div>
 <div class="ln"><span class="li">📌</span><label for="eNoDate">Ohne Datum vormerken</label><input type="checkbox" id="eNoDate" class="sw"></div>
+<div class="ln"><span class="li">☰</span><label for="eLid">Liste</label><select id="eLid"></select></div>
 <button type="button" class="ln" id="eLbl"><span class="li"><i class="dot" id="eLblDot"></i></span><span id="eLblName"></span><span class="go">›</span></button>
 <div class="ln"><span class="li">⏰</span><label for="eRem">Erinnerung</label><select id="eRem"><option value="">keine</option><option value="0">Zur Startzeit</option><option value="10">10 Min. vorher</option><option value="60">1 Std. vorher</option><option value="1440">1 Tag vorher</option><option value="10080">1 Woche vorher</option></select></div>
 <div id="extra">
