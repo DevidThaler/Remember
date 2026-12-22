@@ -6,7 +6,7 @@ export const fromIso = s => { const [y, m, d] = s.split('-').map(Number); return
 const day = (n, now) => { const d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + n); return d; };
 const nextWd = (i, now) => day(((i - now.getDay() + 7) % 7) || 7, now);
 
-const DATE_FIRST = /^\s*(am\s+|nächste[nrs]?\s+|kommende[nrs]?\s+|in\s+\S+\s+(tag|tagen|woche|wochen)\b|\d{1,2}\.|(über)?morgen\b|heute\b|(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\b)/i;
+const DATE_FIRST = /^\s*(am\s+|nächste[nrs]?\s+|kommende[nrs]?\s+|in\s+\S+\s+(tag|tagen|woche|wochen)\b|\d{1,2}\.|(über)?morgen\b|heute\b|(jeden|jede|alle|immer|täglich|wöchentlich|monatlich|jährlich)\b|(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)s?\b)/i;
 export function parse(s, now = new Date()) {
   let t = ' ' + s.replace(/[,!?]/g, ' ') + ' ', date = null, time = null, rep = null, area = 'Privat', prio = false, shared = false, type = null, m;
   const cut = re => { const x = t.match(re); if (x) t = t.replace(x[0], ' '); return x; };
@@ -15,7 +15,9 @@ export function parse(s, now = new Date()) {
   if (m = cut(/\s(jeden|jede|alle)\s+(tag|woche|monat|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\s/i)) {
     rep = { tag: 'täglich', woche: 'wöchentlich', monat: 'monatlich' }[m[2].toLowerCase()] || 'wöchentlich';
     if (WD.includes(m[2].toLowerCase())) date = nextWd(WD.indexOf(m[2].toLowerCase()), now);
-  } else if (m = cut(/\s(täglich|wöchentlich|monatlich)\s/i)) rep = m[1].toLowerCase();
+  } else if (m = cut(/\s(?:immer\s+)?(?:am\s+)?(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)s\s/i) || cut(/\simmer\s+(?:am\s+)?(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\s/i)) {
+    rep = 'wöchentlich'; date = nextWd(WD.indexOf(m[1].toLowerCase()), now); // „donnerstags“, „immer am Donnerstag“
+  } else if (m = cut(/\s(täglich|wöchentlich|monatlich|jährlich)\s/i)) rep = m[1].toLowerCase();
 
   if (cut(/\sübermorgen\s/i)) date = day(2, now);
   else if (cut(/\smorgen\s/i)) date = day(1, now);

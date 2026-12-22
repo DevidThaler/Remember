@@ -279,19 +279,27 @@ function vHeute() {
 
 let month = new Date(); month.setDate(1);
 let sel = today();
+// Findet eine Serie an Tag s statt? (ab ihrem nächsten Datum, nur offene)
+function occurs(it, s) {
+  if (!it.date || it.done || s < it.date) return false;
+  if (s === it.date) return true;
+  const a = fromIso(it.date), b = fromIso(s);
+  return it.rep === 'täglich' || (it.rep === 'wöchentlich' && a.getDay() === b.getDay()) ||
+    (it.rep === 'monatlich' && a.getDate() === b.getDate()) || (it.rep === 'jährlich' && s.slice(5) === it.date.slice(5));
+}
 function vKalender() {
   $('mName').textContent = month.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
   const first = new Date(month), start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
-  const byDay = {}; items.forEach(i => { if (i.date && !i.done) (byDay[i.date] ||= []).push(i); });
+  const open = items.filter(i => i.date && !i.done);
   let h = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(d => `<b>${d}</b>`).join('');
   for (let k = 0; k < 42; k++) {
     const d = new Date(start); d.setDate(start.getDate() + k); const s = iso(d);
-    const dots = (byDay[s] || []).slice(0, 4).map(i => `<span style="--c:${col(i.area)}"></span>`).join('');
+    const dots = open.filter(i => occurs(i, s)).slice(0, 4).map(i => `<span style="--c:${col(i.area)}"></span>`).join('');
     h += `<button data-day="${s}" class="${d.getMonth() !== month.getMonth() ? 'out ' : ''}${s === today() ? 'today ' : ''}${s === sel ? 'sel' : ''}" aria-label="${fmtDay(s)}">${d.getDate()}<i>${dots}</i></button>`;
   }
   $('cal').innerHTML = h;
   $('selName').textContent = fmtDay(sel);
-  $('selList').innerHTML = list(items.filter(i => i.date === sel).sort(sortT), false, 'Nichts eingetragen.');
+  $('selList').innerHTML = list(items.filter(i => i.date === sel || occurs(i, sel)).sort(sortT), false, 'Nichts eingetragen.');
 }
 $('cal').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b) { sel = b.dataset.day; vKalender(); } });
 $('prevM').addEventListener('click', () => { month.setMonth(month.getMonth() - 1); vKalender(); });

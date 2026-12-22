@@ -62,5 +62,10 @@ P('am 5. Januar Geburtstag Oma', { type: 'event', date: '2027-01-05', title: 'Ge
 P('In 3 Tagen Paket abholen', { type: 'event', date: '2026-12-25', title: 'Paket abholen' });
 P('Milch kaufen morgen', { type: 'task', date: '2026-12-23' }); // Datum hinten: weiter To-do
 P('Rechnung zahlen', { type: 'task' });
+P('Jeden Donnerstag Gruppenstunde', { type: 'event', rep: 'wöchentlich', date: '2026-12-24', title: 'Gruppenstunde' });
+P('Donnerstags Gruppenstunde Pfadfinder', { type: 'event', rep: 'wöchentlich', date: '2026-12-24', title: 'Gruppenstunde Pfadfinder' });
+P('Immer am Donnerstag 18 Uhr Gruppenstunde', { type: 'event', rep: 'wöchentlich', date: '2026-12-24', time: '18:00' });
+P('Donnerstag Gruppenstunde', { type: 'event', rep: null, date: '2026-12-24' }); // einmalig
+k('Termin Pfadfinder jeden Donnerstag 18 Uhr Gruppenstunde', { type: 'event', lid: 'pf', rep: 'wöchentlich', date: '2026-12-24', time: '18:00', title: 'Gruppenstunde' });
 k('To-do morgen Milch kaufen', { type: 'task', date: '2026-12-23' }); // mit Art gewinnt die Art // ohne Art wie bisher
 console.log('command ok');
