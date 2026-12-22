@@ -6,6 +6,7 @@ export const fromIso = s => { const [y, m, d] = s.split('-').map(Number); return
 const day = (n, now) => { const d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + n); return d; };
 const nextWd = (i, now) => day(((i - now.getDay() + 7) % 7) || 7, now);
 
+const DATE_FIRST = /^\s*(am\s+|nächste[nrs]?\s+|kommende[nrs]?\s+|in\s+\S+\s+(tag|tagen|woche|wochen)\b|\d{1,2}\.|(über)?morgen\b|heute\b|(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\b)/i;
 export function parse(s, now = new Date()) {
   let t = ' ' + s.replace(/[,!?]/g, ' ') + ' ', date = null, time = null, rep = null, area = 'Privat', prio = false, shared = false, type = null, m;
   const cut = re => { const x = t.match(re); if (x) t = t.replace(x[0], ' '); return x; };
@@ -23,6 +24,14 @@ export function parse(s, now = new Date()) {
     const y = m[4] ? (+m[4] < 100 ? 2000 + +m[4] : +m[4]) : now.getFullYear();
     date = new Date(y, m[3] - 1, +m[2]);
     if (!m[4] && date < day(0, now)) date.setFullYear(y + 1);
+  } else if (m = cut(/\s(am\s+)?(\d{1,2})\.?\s+(januar|jänner|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)(\s+\d{4})?\s/i)) {
+    const M = ['januar', 'februar', 'märz', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'dezember'];
+    const mo = m[3].toLowerCase() === 'jänner' ? 0 : M.indexOf(m[3].toLowerCase()), y = m[4] ? +m[4] : now.getFullYear();
+    date = new Date(y, mo, +m[2]);
+    if (!m[4] && date < day(0, now)) date.setFullYear(y + 1);
+  } else if (m = cut(/\sin\s+(\d+|einem|einer|zwei|drei)\s+(tag|tagen|woche|wochen)\s/i)) {
+    const n = { einem: 1, einer: 1, zwei: 2, drei: 3 }[m[1].toLowerCase()] || +m[1];
+    date = day(/^w/i.test(m[2]) ? n * 7 : n, now);
   } else if (m = cut(/\s(am\s+|nächsten\s+|kommenden\s+)?(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\s/i)) date = nextWd(WD.indexOf(m[2].toLowerCase()), now);
 
   if (m = cut(/\s(um\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*uhr\s/i) || cut(/\s(um\s+)?(\d{1,2})[:.](\d{2})\s/i) || cut(/\s(um)\s+(\d{1,2})()\s/i)) {
@@ -44,7 +53,8 @@ export function parse(s, now = new Date()) {
   const words = title.split(' ').filter(Boolean).length;
   return {
     title, date: date && iso(date), time, rep, area, prio, shared,
-    type: type || (time ? 'event' : 'task'),
+    // Beginnt der Satz mit Datum oder Tag, ist es meistens ein Kalendereintrag.
+    type: type || (time || (date && DATE_FIRST.test(s)) ? 'event' : 'task'),
     sure: type === 'note' || (words > 0 && words <= 6),
   };
 }

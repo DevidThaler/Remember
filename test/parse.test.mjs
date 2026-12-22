@@ -51,5 +51,16 @@ k('Notizen Pfadfinder Ideen fürs Lager', { type: 'note', lid: 'pf' });
 k('Notitz Pfadfinder Ideen', { type: 'note', lid: 'pf' }); // Hörfehler im ersten Wort
 k('Neue Notiz Einkauf Butter', { type: 'note', lid: 'ek', title: 'Butter' });
 k('Neuer Termin morgen 9 Uhr Werkstatt', { type: 'event', time: '09:00' });
-assert.equal(command('Morgen 18 Uhr Kino', F, now), null); // ohne Art wie bisher
+assert.equal(command('Morgen 18 Uhr Kino', F, now), null);
+// Ohne Art: beginnt mit Datum/Tag → Kalender
+const P = (s, exp) => { const r = parse(s, now); for (const x in exp) assert.deepEqual(r[x], exp[x], `${s} -> ${x}: ${JSON.stringify(r[x])}`); };
+P('Morgen Zahnarzt', { type: 'event', date: '2026-12-23', title: 'Zahnarzt' });
+P('Freitag Weihnachtsfeier', { type: 'event', date: '2026-12-25' });
+P('24.12. Bescherung', { type: 'event', date: '2026-12-24' });
+P('Am Montag Kino', { type: 'event', date: '2026-12-28' });
+P('am 5. Januar Geburtstag Oma', { type: 'event', date: '2027-01-05', title: 'Geburtstag Oma' });
+P('In 3 Tagen Paket abholen', { type: 'event', date: '2026-12-25', title: 'Paket abholen' });
+P('Milch kaufen morgen', { type: 'task', date: '2026-12-23' }); // Datum hinten: weiter To-do
+P('Rechnung zahlen', { type: 'task' });
+k('To-do morgen Milch kaufen', { type: 'task', date: '2026-12-23' }); // mit Art gewinnt die Art // ohne Art wie bisher
 console.log('command ok');
