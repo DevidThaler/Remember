@@ -42,6 +42,12 @@ const server = http.createServer((req, res) => {
   if (req.method === 'OPTIONS') return send(res, 204, {});
   const u = new URL(req.url, 'http://x');
   if (req.method === 'GET' && u.pathname === '/vapid') return send(res, 200, { key: db.vapid.publicKey });
+  if (req.method === 'GET' && u.pathname === '/remember.apk' && process.env.APK_FILE) { // Android-App zum Installieren, enthält keine Daten
+    return fs.readFile(process.env.APK_FILE, (e, buf) => {
+      if (e) return send(res, 404, { error: 'Nicht gefunden' });
+      res.writeHead(200, { 'content-type': 'application/vnd.android.package-archive', 'content-disposition': 'attachment; filename="remember.apk"' }); res.end(buf);
+    });
+  }
   if (req.headers['x-token'] !== db.token) return send(res, 401, { error: 'Falscher Schlüssel' });
   if (req.method === 'POST' && u.pathname === '/data') {
     const parts = []; let size = 0;
