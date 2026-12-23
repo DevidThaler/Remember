@@ -1,21 +1,32 @@
 import { parse, command, iso, fromIso, nextDate, remindAt } from './parse.js';
 import { PHOTOS } from './scene.js';
+import { fresh, syncOnce } from './sync.js';
 
 const $ = id => document.getElementById(id);
 const esc = x => String(x ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 
-// shortcut: Daten nur in localStorage dieses Geräts; für den geteilten Bereich mit der Freundin auf Supabase-Sync umstellen.
+// Daten liegen in localStorage; mit Server-Adresse und Schlüssel gleicht sync.js sie zwischen den Geräten ab.
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const NA = window.RememberAndroid; // nur in der Android-App vorhanden
-const save = () => { queueSync(); try { NA?.sync(JSON.stringify(items)); localStorage.setItem('remember.items', JSON.stringify(items)); } catch { toast('Speichern fehlgeschlagen – Sicherung exportieren!'); } };
+// Immer alles zusammen schreiben: sind zwei Tabs offen, passen Einträge und Abgleich-Stand trotzdem zueinander.
+function persist() {
+  queueSync();
+  try {
+    for (const [k, v] of [['items', items], ['lists', lists], ['alarms', alarms], ['cfg', { ...load('remember.cfg', cfg), labels: cfg.labels, mig2: cfg.mig2 }], ['sync', st]]) localStorage.setItem('remember.' + k, JSON.stringify(v));
+  } catch { toast('Speichern fehlgeschlagen – Sicherung exportieren!'); }
+}
+const save = () => { try { NA?.sync(JSON.stringify(items)); } catch {} persist(); };
 let items = load('remember.items', []);
+// { id, time 'HH:MM', days [0=So … 6=Sa] (leer = einmalig), date (einmalig), label, on }
+let alarms = load('remember.alarms', []);
+let st = load('remember.sync', null); // Stand des letzten Abgleichs
 let cfg = load('remember.cfg', { end: '18:00', key: '' });
 // Labels wie in TimeTree: Name + Farbe, frei verwaltbar. Die vier ersten kennt der Sprach-Parser.
 cfg.labels ||= [['Arbeit', '#4d7cff'], ['Verein', '#ff6b4a'], ['Gemeinsam', '#ff4fa0'], ['Privat', '#ffc23d']];
 const col = n => (cfg.labels.find(l => l[0] === n) || [, '#a9adb8'])[1];
 // Ordner mit Unterordnern, gemeinsam für Notizen und To-dos (Inhalte bleiben getrennt). Gespeichert unter dem alten Namen „lists“.
 let lists = load('remember.lists', [{ id: 'einkauf', name: 'Einkauf', page: '' }, { id: 'ideen', name: 'Ideen', page: '' }]);
-const saveLists = () => { try { localStorage.setItem('remember.lists', JSON.stringify(lists)); } catch { toast('Speichern fehlgeschlagen – Sicherung exportieren!'); } };
+const saveLists = persist;
 const lname = id => lists.find(l => l.id === id)?.name;
 const pathOf = id => { const out = []; for (let f = lists.find(l => l.id === id), n = 0; f && n < 20; f = lists.find(l => l.id === f.parent), n++) out.unshift(f); return out; };
 const fpath = id => pathOf(id).map(f => f.name).join(' / ');
@@ -23,11 +34,11 @@ const kids = pid => lists.filter(l => (l.parent || null) === pid).sort((a, b) =>
 const tree = (pid = null, d = 0) => kids(pid).flatMap(f => [{ f, d }, ...tree(f.id, d + 1)]);
 const under = id => [id, ...kids(id).flatMap(f => under(f.id))];
 const ofKind = (it, k) => k === 'note' ? it.type === 'note' : it.type !== 'note';
-const saveCfg = () => { try { localStorage.setItem('remember.cfg', JSON.stringify(cfg)); } catch {} };
+const saveCfg = () => { try { localStorage.setItem('remember.cfg', JSON.stringify(cfg)); } catch {} persist(); };
 // Einmalig: alte Notizseiten der Listen werden zu Notizen im gleichen Ordner.
 if (!cfg.mig2) {
   for (const l of lists) if (l.page?.trim()) { items.push({ id: crypto.randomUUID(), title: `${l.name} – Notizseite`, type: 'note', lid: l.id, notes: l.page, done: false, created: Date.now(), remind: null }); l.page = ''; }
-  cfg.mig2 = true; saveLists(); saveCfg(); try { localStorage.setItem('remember.items', JSON.stringify(items)); } catch {}
+  cfg.mig2 = true; saveCfg();
 }
 
 const today = () => iso(new Date());
@@ -263,9 +274,7 @@ $('pinList').addEventListener('change', e => {
 $('pinOk').addEventListener('click', () => $('pinDlg').close());
 
 /* ---------- Wecker: eigener Bereich, läutet in der Android-App ---------- */
-// { id, time 'HH:MM', days [0=So … 6=Sa] (leer = einmalig), date (einmalig), label, on }
-let alarms = load('remember.alarms', []);
-const saveAlarms = () => { try { localStorage.setItem('remember.alarms', JSON.stringify(alarms)); } catch {} NA?.alarms?.(JSON.stringify(alarms)); };
+const saveAlarms = () => { persist(); NA?.alarms?.(JSON.stringify(alarms)); };
 const WDS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 function alarmDays(x) {
   const d = [...(x.days || [])].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
@@ -319,7 +328,7 @@ $('v-wecker').addEventListener('click', e => {
   if (b.dataset.wd) { const i = +b.dataset.wd; wDays = wDays.includes(i) ? wDays.filter(x => x !== i) : [...wDays, i]; b.classList.toggle('on'); return; }
   if (b.dataset.wperm != null) return NA?.ringSettings?.();
   const x = alarms.find(y => y.id === (b.dataset.wdel || b.dataset.wtime)); if (!x) return;
-  if (b.dataset.wdel) { const before = [...alarms]; alarms = alarms.filter(y => y !== x); saveAlarms(); render(); toast('Wecker gelöscht', () => { alarms = before; saveAlarms(); render(); }); return; }
+  if (b.dataset.wdel) { alarms = alarms.filter(y => y !== x); saveAlarms(); render(); toast('Wecker gelöscht', () => { alarms.push(x); saveAlarms(); render(); }); return; }
   const t = prompt('Neue Uhrzeit (HH:MM)', x.time); if (!t || !/^\d{1,2}[:.]\d{2}$/.test(t.trim())) return;
   const [h, m] = t.trim().split(/[:.]/); x.time = h.padStart(2, '0') + ':' + m; x.on = true;
   if (!x.days?.length) x.date = iso(new Date(nextRing({ ...x, date: null }) || Date.now()));
@@ -511,8 +520,34 @@ notifState();
 // Push über Server01: Erinnerungen dort hinterlegen, damit sie auch bei geschlossener App kommen.
 const bodyOf = it => [it.date && fmtDay(it.date, { weekday: 'short', day: 'numeric', month: 'short' }), it.time && it.time + ' Uhr', it.loc].filter(Boolean).join(' · ');
 const b64 = s => Uint8Array.from(atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-let syncT;
-function queueSync() { clearTimeout(syncT); syncT = setTimeout(() => pushSync().catch(e => console.warn('sync', e)), 1500); }
+var syncT, syncing = false; // var: persist() läuft beim Start schon vor dieser Zeile
+function queueSync() { clearTimeout(syncT); syncT = setTimeout(() => { dataSync(); pushSync().catch(e => console.warn('sync', e)); }, 1500); }
+// Nicht umbauen, während ein Fenster offen ist oder gerade getippt wird (das Eingabefeld unten stört nicht).
+const editing = () => !!document.querySelector('dialog[open]') || !!document.activeElement?.matches('input:not([type=checkbox]):not(#q), textarea:not(#q), select');
+// Gleiche Einträge auf allen Geräten: eigene Änderungen hin, fremde zurück.
+async function dataSync() {
+  if (syncing || !cfg.server || !cfg.token) return;
+  syncing = true;
+  const base = cfg.server.replace(/\/+$/, ''), say = t => $('dataState').textContent = t;
+  try {
+    if (st?.srv !== base) st = fresh(base);
+    const r = await syncOnce(st, () => ({ items, lists, alarms, labels: cfg.labels }), async body => {
+      const a = await fetch(base + '/data', { method: 'POST', headers: { 'content-type': 'application/json', 'x-token': cfg.token }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
+      const j = await a.json().catch(() => ({}));
+      if (!a.ok) throw new Error(j.error || 'Fehler ' + a.status);
+      return j;
+    }, editing);
+    if (r) {
+      const moved = r.st.rev !== st.rev || r.st.id !== st.id; st = r.st;
+      if (r.changed) { save(); NA?.alarms?.(JSON.stringify(alarms)); render(); } else if (moved) persist();
+      say(`Abgeglichen um ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}: ${items.length} Einträge auf allen verbundenen Geräten.`);
+    }
+  } catch (e) { say(`Kein Abgleich (${e.message || e}). Änderungen bleiben hier und gehen beim nächsten Mal mit.`); }
+  finally { syncing = false; }
+}
+setInterval(() => { if (!document.hidden) dataSync(); }, 20000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) dataSync(); });
+addEventListener('online', dataSync);
 async function pushSync(loud) {
   const say = t => { if (loud) $('pushState').textContent = t; };
   if (!cfg.server || !cfg.token) return say('Adresse und Schlüssel eintragen.');
@@ -531,7 +566,8 @@ async function pushSync(loud) {
 $('srv').value = cfg.server || '';
 $('pushBtn').addEventListener('click', () => {
   cfg.server = $('srv').value.trim(); cfg.token = $('srvKey').value.trim() || cfg.token; $('srvKey').value = ''; saveCfg();
-  $('pushState').textContent = 'Verbinde …';
+  $('pushState').textContent = $('dataState').textContent = 'Verbinde …';
+  dataSync();
   pushSync(true).catch(e => { $('pushState').textContent = 'Server nicht erreichbar: ' + (e.message || e); });
 });
 
@@ -693,6 +729,7 @@ window.nativeIntent = () => {
   }
 };
 if (NA) { setTimeout(window.nativeIntent, 300); NA.sync(JSON.stringify(items)); NA.alarms?.(JSON.stringify(alarms)); syncFired(); }
+dataSync();
 const p = new URLSearchParams(location.search);
 if (p.get('text') || p.get('title')) { $('q').value = [p.get('title'), p.get('text')].filter(Boolean).join(' '); preview(); }
 if (p.get('a') === 'neu') $('q').focus();

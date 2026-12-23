@@ -3,9 +3,11 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { exchange } from './sync.mjs';
 import { generateVAPIDKeys, setVapidDetails, sendNotification } from 'web-push';
 
-const FILE = new URL('./data.json', import.meta.url);
+const FILE = process.env.DATA_FILE || new URL('./data.json', import.meta.url);
+const SHARED = process.env.SHARED_FILE || new URL('./shared.json', import.meta.url); // Einträge aller Geräte
 const PORT = +process.env.PORT || 8787;
 const db = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : {};
 if (!db.vapid) db.vapid = generateVAPIDKeys();
@@ -13,6 +15,9 @@ if (!db.token) db.token = crypto.randomBytes(9).toString('base64url');
 db.devices ||= {};
 const persist = () => fs.writeFileSync(FILE, JSON.stringify(db));
 persist();
+const shared = fs.existsSync(SHARED) ? JSON.parse(fs.readFileSync(SHARED, 'utf8')) : { id: crypto.randomUUID(), rev: 0, e: {} };
+// Erst daneben schreiben, dann umbenennen: bei Stromausfall bleibt der alte Stand ganz.
+const persistShared = () => { const p = SHARED instanceof URL ? SHARED.pathname : SHARED; fs.writeFileSync(p + '.tmp', JSON.stringify(shared), { mode: 0o600 }); fs.renameSync(p + '.tmp', p); };
 setVapidDetails('mailto:remember@localhost', db.vapid.publicKey, db.vapid.privateKey);
 
 // Fällige Erinnerungen eines Geräts: noch nicht gesendet, Zeitpunkt erreicht, höchstens 24 h verspätet.
@@ -37,6 +42,18 @@ const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (req.method === 'GET' && u.pathname === '/vapid') return send(res, 200, { key: db.vapid.publicKey });
   if (req.headers['x-token'] !== db.token) return send(res, 401, { error: 'Falscher Schlüssel' });
+  if (req.method === 'POST' && u.pathname === '/data') {
+    const parts = []; let size = 0;
+    req.on('data', c => { size += c.length; if (size > 2e7) req.destroy(); else parts.push(c); });
+    req.on('end', () => {
+      let q; try { q = JSON.parse(Buffer.concat(parts)); } catch { return send(res, 400, { error: 'Ungültige Daten' }); }
+      let out; try { out = exchange(shared, q || {}); } catch { return send(res, 400, { error: 'Ungültige Daten' }); }
+      const { dirty, ...r } = out;
+      try { if (dirty) persistShared(); } catch (e) { console.error('speichern', e.message); return send(res, 500, { error: 'Server kann nicht speichern' }); }
+      send(res, 200, r);
+    });
+    return;
+  }
   if (req.method === 'POST' && u.pathname === '/sync') {
     let body = '';
     req.on('data', c => { body += c; if (body.length > 1e6) req.destroy(); });

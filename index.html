@@ -214,13 +214,14 @@ dialog label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 </section>
 
 <section class="view" id="v-mehr">
+<h2>Handy und PC verbinden</h2>
+<div class="set"><p style="margin:0">Auf jedem Gerät dieselbe Adresse und denselben Schlüssel eintragen. Dann sind Einträge, Ordner, Labels und Wecker überall gleich, und Erinnerungen kommen auch bei geschlossener App. Das Gerät muss mit Tailscale verbunden sein. Ohne Verbindung arbeitest du normal weiter, abgeglichen wird später.</p>
+<label for="srv">Server-Adresse</label><input id="srv" type="url" placeholder="https://…" autocomplete="off">
+<label for="srvKey">Server-Schlüssel</label><input id="srvKey" type="password" autocomplete="off" placeholder="steht im Log von Server01">
+<div class="acts"><button id="pushBtn">Verbinden</button></div><p id="dataState"></p><p id="pushState"></p></div>
 <h2>Erinnerungen</h2>
 <div class="set"><p style="margin:0">Remember meldet sich zur eingestellten Zeit, solange die App offen ist oder im Hintergrund läuft. Ganz zuverlässig: Eintrag öffnen → „Teilen / Kalender“, dann erinnert dein Kalender.</p>
 <div class="acts"><button id="notifBtn">Benachrichtigungen erlauben</button></div><p id="notifState"></p></div>
-<div class="set"><p style="margin:0"><b>Auch bei geschlossener App:</b> über deinen Server01.</p>
-<label for="srv">Server-Adresse</label><input id="srv" type="url" placeholder="https://…" autocomplete="off">
-<label for="srvKey">Server-Schlüssel</label><input id="srvKey" type="password" autocomplete="off" placeholder="steht im Log von Server01">
-<div class="acts"><button id="pushBtn">Verbinden</button></div><p id="pushState"></p></div>
 <h2>Claude-Fallback</h2>
 <div class="set">
 <label for="apiKey">Claude-API-Schlüssel</label>
@@ -230,7 +231,7 @@ dialog label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 <p id="keyState"></p>
 </div>
 <h2>Sicherung</h2>
-<div class="set"><p style="margin:0">Deine Einträge liegen auf diesem Gerät. Exportiere ab und zu eine Sicherung.</p>
+<div class="set"><p style="margin:0">Deine Einträge liegen auf diesem Gerät und, wenn verbunden, auf Server01. Exportiere ab und zu eine Sicherung.</p>
 <div class="acts"><button id="exp">Exportieren</button><button id="impBtn">Importieren</button><input id="imp" type="file" accept="application/json" hidden></div></div>
 <h2>Installieren</h2>
 <div class="set"><p style="margin:0">Android: Chrome-Menü → „App installieren“. iPhone: Safari → Teilen → „Zum Home-Bildschirm“. Danach: lange auf das Icon drücken für „Neue Aufgabe“ und „Sprechen“.</p>
