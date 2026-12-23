@@ -5,7 +5,7 @@ if (ksf.exists()) ks.load(new FileInputStream(ksf))
 android {
   namespace 'com.devidthaler.remember'
   compileSdk 34
-  defaultConfig { applicationId 'com.devidthaler.remember'; minSdk 29; targetSdk 34; versionCode 5; versionName '1.4' }
+  defaultConfig { applicationId 'com.devidthaler.remember'; minSdk 29; targetSdk 34; versionCode 6; versionName '1.4.1' }
   signingConfigs { release { if (ksf.exists()) { storeFile file(ks.storeFile); storePassword ks.storePassword; keyAlias ks.keyAlias; keyPassword ks.keyPassword } } }
   buildTypes { release { minifyEnabled false; signingConfig signingConfigs.release } }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
