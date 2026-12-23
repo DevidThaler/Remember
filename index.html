@@ -55,11 +55,11 @@ main{position:relative;z-index:1;padding:0 16px calc(110px + env(safe-area-inset
 @keyframes in{from{opacity:0}}
 .orb:active .ball{transform:scale(.96);transition:transform .15s}
 .ball{width:var(--s);height:var(--s);border-radius:50%;position:relative;display:grid;place-items:center;background:rgba(24,30,42,.55);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);animation:fl 11s ease-in-out infinite;animation-delay:var(--dl,0s)}
-.ball svg{width:36%;height:36%;position:relative}
+.ball svg{width:max(36%,20px);height:max(36%,20px);position:relative}
 @keyframes fl{50%{transform:translateY(-3px)}}
 .orb.up{flex-direction:column-reverse;transform:translate(-50%,calc(-100% + var(--s) / 2))}
 .orb b{max-width:110px;overflow:hidden;text-overflow:ellipsis;font:500 12px var(--mono);letter-spacing:.03em;color:#e6eefa;text-shadow:0 1px 6px #000;margin-top:4px;white-space:nowrap}
-.orb i{position:absolute;top:0;right:-2px;font:500 11px var(--mono);font-style:normal;min-width:22px;height:20px;padding:0 6px;border-radius:6px;background:var(--a);color:#06101d;display:grid;place-items:center;box-shadow:0 4px 10px rgba(0,0,0,.5)}
+.orb i{position:absolute;top:calc(var(--s)*.22 - 17px);right:calc(var(--s)*.3 - 26px);font:500 11px var(--mono);font-style:normal;min-width:22px;height:20px;padding:0 6px;border-radius:6px;background:var(--a);color:#06101d;display:grid;place-items:center;box-shadow:0 4px 10px rgba(0,0,0,.5)}
 .orb.add .ball{background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.45);backdrop-filter:none;animation:none}
 .orb.core .ball{background:rgba(77,163,255,.1);border-color:rgba(140,195,255,.5);animation:glow 9s ease-in-out infinite}
 @keyframes glow{50%{box-shadow:0 0 48px rgba(77,163,255,.22),inset 0 0 26px rgba(77,163,255,.08)}}
@@ -67,6 +67,7 @@ main{position:relative;z-index:1;padding:0 16px calc(110px + env(safe-area-inset
 .orb.core strong{font:300 46px 'Space Grotesk',sans-serif}
 .orb.core em{font:400 11px var(--mono);font-style:normal;color:#cfe3ff;margin-top:6px;letter-spacing:.05em}
 .orb.core small{font:400 10px var(--mono);color:#9fb6d4;margin-top:10px}
+.orb.core.tight strong{font-size:38px}.orb.core.tight small{display:none}
 .listening .orb.core .ball{animation:pulse 1s infinite}
 @media(prefers-reduced-motion:reduce){.ball,.cur,.wires line.flow,.enter .orb,.enter .wires{animation:none}}
 .view{display:none}.view.on{display:block}

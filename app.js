@@ -1,6 +1,7 @@
 import { parse, command, iso, fromIso, nextDate, remindAt } from './parse.js';
 import { PHOTOS } from './scene.js';
 import { fresh, syncOnce } from './sync.js';
+import { layout } from './layout.js';
 
 const $ = id => document.getElementById(id);
 const esc = x => String(x ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -206,7 +207,7 @@ const IC = {
   plus: SVG('<path d="M12 5v14M5 12h14"/>')
 };
 const CORE = [['kalender', 'kalender'], ['heute', 'to-dos'], ['listen', 'notizen'], ['erinnerungen', 'erinnerungen'], ['wecker', 'wecker'], ['finanzen', 'finanzen']];
-const MAXPINS = 3; // zusätzliche Punkte im Netz
+const MAXPINS = 5; // zusätzliche Punkte im Netz
 cfg.pins ||= [];
 const remSoon = () => { const now = Date.now(), end = new Date(); end.setHours(23, 59, 59); return items.filter(i => { const at = remindAt(i); return !i.done && at && at > now && at <= end; }).length; };
 function nodeCount(v) {
@@ -223,19 +224,18 @@ function nodeCount(v) {
 function vNetz() {
   const net = $('net'), w = net.clientWidth, h = net.clientHeight;
   if (!w || !h) return;
-  // Alle Punkte gleichmäßig auf einer Ellipse, die die freie Fläche ausnutzt; das + kommt zuletzt.
-  const cx = w / 2, cy = h / 2, rx = w / 2 - 52, ry = Math.min(h / 2 - 74, rx * 1.7);
+  const cx = w / 2, cy = h / 2;
   cfg.pins = cfg.pins.map(p => p.replace(/^list:/, 'task:'));
   const pins = cfg.pins.filter(p => p === 'alle' || lists.some(l => p.endsWith(':' + l.id))).slice(0, MAXPINS);
   const raw = [
-    ...CORE.map(([v, label]) => ({ v, label, s: 74 })),
-    ...pins.map(p => ({ v: p, label: p === 'alle' ? 'alles' : lname(p.split(':')[1]).toLowerCase(), s: 60, ico: p === 'alle' ? IC.alle : p.startsWith('note:') ? IC.listen : IC.heute })),
-    { v: 'pin', label: '', s: 48, add: true }
+    ...CORE.map(([v, label]) => ({ v, label, k: 1 })),
+    ...pins.map(p => ({ v: p, label: p === 'alle' ? 'alles' : lname(p.split(':')[1]).toLowerCase(), k: .84, ico: p === 'alle' ? IC.alle : p.startsWith('note:') ? IC.listen : IC.heute })),
+    { v: 'pin', label: '', k: .66, add: true }
   ];
-  const N = raw.length, start = -90 - 180 / N;
-  const nodes = raw.map((o, k) => { const a = (start + k * 360 / N) * Math.PI / 180; return { ...o, at: [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry], d: o.s < 70 ? 1.8 : 1.4, dl: -k * 1.3 }; });
+  // Größe, Abstand und Beschriftung richten sich nach Anzahl und Bildschirm (layout.js)
+  const { nodes: spots, cs } = layout(w, h, raw);
+  const nodes = raw.map((o, k) => ({ ...o, at: [spots[k].x, spots[k].y], s: spots[k].s, up: spots[k].up, dl: -k * 1.3 }));
   const n = dueCount();
-  const cs = Math.round(Math.min(150, w * .38));
   // Linien nur zwischen den Kreisrändern, damit sie nicht durchs Glas scheinen.
   const wire = (o, cls = '') => { const [x, y] = o.at, L = Math.hypot(x - cx, y - cy), a = cs / 2 / L, b = 1 - o.s / 2 / L;
     return `<line x1="${cx + (x - cx) * a}" y1="${cy + (y - cy) * a}" x2="${cx + (x - cx) * b}" y2="${cy + (y - cy) * b}"${cls ? ` class="${cls}"` : ''}/>`; };
@@ -243,10 +243,10 @@ function vNetz() {
     nodes.map((o, k) => {
       const c = o.add ? 0 : nodeCount(o.v);
       const lbl = o.add ? 'Weiteren Bereich ins Netz hängen' : `${o.label}${c ? ', ' + c : ''}`;
-      return `<button class="orb${o.add ? ' add' : ''}${o.at[1] < cy - 20 ? ' up' : ''}" data-go="${esc(o.v)}" aria-label="${esc(lbl)}" style="--x:${o.at[0]}px;--y:${o.at[1]}px;--s:${o.s}px;--i:${k + 1};--dl:${o.dl || 0}s">
+      return `<button class="orb${o.add ? ' add' : ''}${o.up ? ' up' : ''}" data-go="${esc(o.v)}" aria-label="${esc(lbl)}" style="--x:${o.at[0]}px;--y:${o.at[1]}px;--s:${o.s}px;--i:${k + 1};--dl:${o.dl || 0}s">
         <span class="ball">${o.add ? IC.plus : o.ico || IC[o.v]}${c ? `<i>${c > 99 ? '99+' : c}</i>` : ''}</span>${o.label ? `<b>${esc(o.label)}</b>` : ''}</button>`;
     }).join('') +
-    `<button class="orb core" id="core" aria-label="${n} offen für heute. Antippen zum Sprechen" style="--x:${cx}px;--y:${cy}px;--s:${cs}px;--d:.6">
+    `<button class="orb core${cs < 132 ? ' tight' : ''}" id="core" aria-label="${n} offen für heute. Antippen zum Sprechen" style="--x:${cx}px;--y:${cy}px;--s:${cs}px;--d:.6">
       <span class="ball"><span><strong>${n}</strong><em>heute</em><small>tippen · sprechen</small></span></span></button>`;
 }
 $('net').addEventListener('click', e => {
