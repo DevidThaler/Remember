@@ -200,11 +200,12 @@ const IC = {
   listen: SVG('<path d="M6 3.5h9l4 4v13H6z"/><path d="M15 3.5v4h4M9 12h7M9 16h5"/>'),
   erinnerungen: SVG('<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/>'),
   wecker: SVG('<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M4 5.5l3-2.5M20 5.5l-3-2.5"/>'),
+  finanzen: SVG('<path d="M4 20h16M6.5 16.5v-4M11 16.5V8M15.5 16.5v-6M20 16.5V4.5"/>'),
   alle: SVG('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),
   liste: SVG('<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>'),
   plus: SVG('<path d="M12 5v14M5 12h14"/>')
 };
-const CORE = [['kalender', 'kalender'], ['heute', 'to-dos'], ['listen', 'notizen'], ['erinnerungen', 'erinnerungen'], ['wecker', 'wecker']];
+const CORE = [['kalender', 'kalender'], ['heute', 'to-dos'], ['listen', 'notizen'], ['erinnerungen', 'erinnerungen'], ['wecker', 'wecker'], ['finanzen', 'finanzen']];
 const MAXPINS = 3; // zusätzliche Punkte im Netz
 cfg.pins ||= [];
 const remSoon = () => { const now = Date.now(), end = new Date(); end.setHours(23, 59, 59); return items.filter(i => { const at = remindAt(i); return !i.done && at && at > now && at <= end; }).length; };
@@ -253,6 +254,12 @@ $('net').addEventListener('click', e => {
   const b = e.target.closest('[data-go]'); if (!b) return;
   const v = b.dataset.go;
   if (v === 'pin') return openPins();
+  if (v === 'finanzen') { // eigene App auf demselben Server, mit eigenem Passwort; keine Finanzdaten in Remember
+    let host; try { host = new URL(cfg.server).hostname; } catch { toast('Zuerst hier „Handy und PC verbinden“ ausfüllen'); return go('mehr'); }
+    const url = `http://${host}:3030/`;
+    if (NA) location.href = url; else open(url, '_blank', 'noopener');
+    return;
+  }
   if (/^(note|task):/.test(v)) { const [k, id] = v.split(':'); fold[k] = id; return go(k === 'note' ? 'listen' : 'heute'); }
   if (v === 'listen') fold.note = null;
   if (v === 'heute') fold.task = null;
@@ -574,8 +581,8 @@ $('pushBtn').addEventListener('click', () => {
 // Nexi-Meldungen (nur Android-App ab 1.4)
 function nexiUi() {
   if (!NA?.nexiState) { // Browser oder alte App: sagen, was fehlt
-    $('nexiBtn').hidden = $('nexiInfo').hidden = true; $('nexiGet').hidden = false;
-    $('nexiState').textContent = NA ? 'Deine Android-App ist zu alt. Lade Version 1.4 und installiere sie drüber, deine Einträge bleiben.' : 'Das geht nur in der Android-App ab Version 1.4, nicht im Browser.';
+    $('nexiBtn').hidden = $('nexiInfo').hidden = true; $('nexiGet').hidden = !cfg.server; $('nexiGet').href = (cfg.server || '').replace(/\/+$/, '') + '/remember.apk';
+    $('nexiState').textContent = NA ? 'Deine Android-App ist zu alt. ' + (cfg.server ? 'Lade Version 1.4 und installiere sie drüber, deine Einträge bleiben.' : 'Zuerst oben verbinden, dann kannst du hier Version 1.4 laden.') : 'Das geht nur in der Android-App ab Version 1.4, nicht im Browser.';
     return;
   }
   if (cfg.server && cfg.token) NA.server(cfg.server, cfg.token);
