@@ -136,6 +136,15 @@ dialog label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 .ln select{width:auto;color:var(--mut)}
 .ln.sub input{flex:1;color:var(--ink)}
 .go{color:var(--mut);font-size:24px}
+.alarm{display:flex;align-items:center;gap:12px;padding:14px 14px;margin-bottom:10px;background:rgba(24,30,42,.6);border:1px solid rgba(255,255,255,.12);border-radius:18px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.alarm .at{font:300 38px/1 var(--mono);background:none;border:0;color:#fff;padding:0;letter-spacing:-1px}
+.alarm .ai{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.alarm .ai b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.alarm .ai span{font:400 12px var(--mono);color:var(--a2)}
+.alarm .ax{background:none;border:0;color:var(--mut);font-size:16px;padding:6px}
+.alarm.off .at,.alarm.off .ai{opacity:.45}
+.wnew{display:flex;flex-direction:column;gap:10px}.wnew input[type=time]{font:300 34px var(--mono);text-align:center}
+.wd{display:flex;gap:6px}.wd button{flex:1;padding:10px 0;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#fff}.wd button.on{background:var(--a);border-color:var(--a)}
+.btn{padding:12px 16px;border-radius:14px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#fff;font-weight:500}.btn.pri{background:var(--a);border-color:var(--a)}
+.wnew .hint{font:400 12px var(--mono);color:var(--mut)}
 .sw{appearance:none;width:52px;height:30px;min-height:0;border-radius:99px;background:#3a3f4d;position:relative;flex:none;padding:0;border:0;cursor:pointer;transition:background .2s}
 .sw::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .2s}
 .sw:checked{background:var(--a2)}.sw:checked::after{left:25px}
@@ -185,6 +194,7 @@ dialog label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
 <section class="view" id="v-heute"></section>
 
 <section class="view" id="v-erinnerungen"></section>
+<section class="view" id="v-wecker"></section>
 
 <section class="view" id="v-kalender">
 <div class="calhead"><button id="prevM" aria-label="Voriger Monat">‹</button><h1 id="mName"></h1><button id="nextM" aria-label="Nächster Monat">›</button></div>

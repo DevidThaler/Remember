@@ -33,7 +33,7 @@ import java.util.ArrayList;
 /** Hülle um die Web-App: Google-Spracheingabe, Teilen, „Zum Kalender hinzufügen“, Widget, Erinnerungen. */
 public class MainActivity extends Activity {
   static final String URL = "https://devidthaler.github.io/Remember/";
-  static final String SPEAK = "com.devidthaler.remember.SPEAK", NEW = "com.devidthaler.remember.NEW", OPEN = "com.devidthaler.remember.OPEN";
+  static final String SPEAK = "com.devidthaler.remember.SPEAK", NEW = "com.devidthaler.remember.NEW", OPEN = "com.devidthaler.remember.OPEN", WECKER = "com.devidthaler.remember.WECKER";
   private static final int REQ_SPEECH = 1, REQ_FILE = 2;
   private WebView web;
   private String pending; // Auftrag an die Web-App (JSON), holt sie mit RememberAndroid.pending()
@@ -98,6 +98,7 @@ public class MainActivity extends Activity {
       String a = i.getAction();
       if (SPEAK.equals(a)) o.put("kind", "speak");
       else if (NEW.equals(a)) o.put("kind", "new");
+      else if (WECKER.equals(a)) o.put("kind", "wecker");
       else if (Intent.ACTION_INSERT.equals(a) || Intent.ACTION_EDIT.equals(a)) {
         o.put("kind", "event");
         o.put("title", str(i, CalendarContract.Events.TITLE));
@@ -147,6 +148,15 @@ public class MainActivity extends Activity {
       Store.save(MainActivity.this, json);
       Reminders.schedule(MainActivity.this);
       WidgetProvider.refresh(MainActivity.this);
+    }
+    @JavascriptInterface public void alarms(String json) { Alarms.save(MainActivity.this, json); Alarms.schedule(MainActivity.this); }
+    @JavascriptInterface public String firedOnce() { return Alarms.takeFired(MainActivity.this); }
+    @JavascriptInterface public boolean canRing() {
+      return Build.VERSION.SDK_INT < 34 || getSystemService(android.app.NotificationManager.class).canUseFullScreenIntent();
+    }
+    @JavascriptInterface public void ringSettings() {
+      runOnUiThread(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName()))); } catch (Exception e) {
+        startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } });
     }
     @JavascriptInterface public String pending() { String p = pending; pending = null; return p; }
     @JavascriptInterface public void listen() {

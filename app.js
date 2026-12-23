@@ -46,6 +46,7 @@ async function submit(text) {
   text = text.trim(); if (!text) return;
   // Zuerst „Art, Ordner, Text“ (Notiz / To-do / Termin / Erinnerung …), sonst wie bisher raten.
   const c = command(text, lists);
+  if (c?.type === 'alarm') { if (!c.time) return toast('Für den Wecker fehlt die Uhrzeit, z. B. „Wecker 6:30“'); addAlarm(c); $('q').value = ''; preview(); return; }
   if (c) { add(c, text, { lid: c.lid }); $('q').value = ''; preview(); return; }
   let r = parse(text);
   if (!r.sure && cfg.key) {
@@ -62,6 +63,7 @@ function preview() {
   const v = q.value.trim();
   if (!v) { $('prev').innerHTML = ''; return; }
   const c = command(v, lists), r = c || parse(v);
+  if (c?.type === 'alarm') { $('prev').innerHTML = ['Wecker', c.time || 'Uhrzeit fehlt', alarmDays(c), c.label].filter(Boolean).map(b => `<span>${esc(b)}</span>`).join(''); return; }
   const bits = [{ task: 'To-do', event: 'Termin', note: 'Notiz' }[r.type], c && (c.lid ? '▸ ' + fpath(c.lid) : 'ohne Ordner'), c?.remind === 0 && 'Erinnerung', r.date && fmtDay(r.date, { weekday: 'short', day: 'numeric', month: 'short' }), r.time, r.rep, r.area, r.prio && 'wichtig', !r.sure && (cfg.key ? 'Claude hilft' : 'unsicher')].filter(Boolean);
   $('prev').innerHTML = bits.map(b => `<span>${esc(b)}</span>`).join('');
 }
@@ -176,7 +178,7 @@ function header() {
   if (sceneDay !== today()) { sceneDay = today(); const [src, name, by, url] = PHOTOS.find(p => p[0].includes('seceda')); $('scene').src = src; $('hPlace').href = url; $('hPlace').innerHTML = `${esc(name)}<br><small>Foto: ${esc(by)}</small>`; }
 }
 
-const TITLES = { heute: 'To-dos', kalender: 'Kalender', listen: 'Notizen', alle: 'Alles', mehr: 'Einstellungen', erinnerungen: 'Erinnerungen' };
+const TITLES = { heute: 'To-dos', kalender: 'Kalender', listen: 'Notizen', alle: 'Alles', mehr: 'Einstellungen', erinnerungen: 'Erinnerungen', wecker: 'Wecker' };
 const dueCount = () => items.filter(i => !i.done && i.type !== 'note' && i.date && i.date <= today()).length;
 
 /* ---------- Netz: Startseite mit Kugeln ---------- */
@@ -186,11 +188,12 @@ const IC = {
   heute: SVG('<circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.2l2.4 2.4 5-5"/>'),
   listen: SVG('<path d="M6 3.5h9l4 4v13H6z"/><path d="M15 3.5v4h4M9 12h7M9 16h5"/>'),
   erinnerungen: SVG('<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/>'),
+  wecker: SVG('<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M4 5.5l3-2.5M20 5.5l-3-2.5"/>'),
   alle: SVG('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),
   liste: SVG('<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>'),
   plus: SVG('<path d="M12 5v14M5 12h14"/>')
 };
-const CORE = [['kalender', 'kalender'], ['heute', 'to-dos'], ['listen', 'notizen'], ['erinnerungen', 'erinnerungen']];
+const CORE = [['kalender', 'kalender'], ['heute', 'to-dos'], ['listen', 'notizen'], ['erinnerungen', 'erinnerungen'], ['wecker', 'wecker']];
 const MAXPINS = 3; // zusätzliche Punkte im Netz
 cfg.pins ||= [];
 const remSoon = () => { const now = Date.now(), end = new Date(); end.setHours(23, 59, 59); return items.filter(i => { const at = remindAt(i); return !i.done && at && at > now && at <= end; }).length; };
@@ -200,6 +203,7 @@ function nodeCount(v) {
   if (v === 'heute') return dueCount() + items.filter(i => !i.done && !i.date && !i.lid && i.type !== 'note').length;
   if (v === 'listen') return items.filter(i => i.type === 'note').length;
   if (v === 'erinnerungen') return remSoon();
+  if (v === 'wecker') return alarms.filter(x => x.on).length;
   if (v === 'alle') return 0;
   if (/^(note|task):/.test(v)) { const [k, id] = v.split(':'); return openIn(id, k); }
   return 0;
@@ -257,6 +261,84 @@ $('pinList').addEventListener('change', e => {
   cfg.pins = on.map(x => x.value); saveCfg(); vNetz();
 });
 $('pinOk').addEventListener('click', () => $('pinDlg').close());
+
+/* ---------- Wecker: eigener Bereich, läutet in der Android-App ---------- */
+// { id, time 'HH:MM', days [0=So … 6=Sa] (leer = einmalig), date (einmalig), label, on }
+let alarms = load('remember.alarms', []);
+const saveAlarms = () => { try { localStorage.setItem('remember.alarms', JSON.stringify(alarms)); } catch {} NA?.alarms?.(JSON.stringify(alarms)); };
+const WDS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+function alarmDays(x) {
+  const d = [...(x.days || [])].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+  if (!d.length) return x.date ? 'einmal · ' + fmtDay(x.date, { weekday: 'short', day: 'numeric', month: 'short' }) : 'einmal';
+  if (d.length === 7) return 'täglich';
+  if (d.join() === '1,2,3,4,5') return 'Mo–Fr';
+  if (d.join() === '6,0') return 'Sa, So';
+  return d.map(i => WDS[i]).join(', ');
+}
+// Nächstes Läuten in ms oder null
+function nextRing(x) {
+  if (!x.on || !x.time) return null;
+  const [h, m] = x.time.split(':').map(Number), now = new Date();
+  for (let k = 0; k < 8; k++) {
+    const d = new Date(now); d.setDate(d.getDate() + k); d.setHours(h, m, 0, 0);
+    if (d <= now) continue;
+    if (x.days?.length ? x.days.includes(d.getDay()) : !x.date || iso(d) >= x.date) return d.getTime();
+  }
+  return null;
+}
+const inTxt = ms => { const min = Math.round((ms - Date.now()) / 60000), h = Math.floor(min / 60); return h >= 24 ? `in ${Math.floor(h / 24)} T. ${h % 24} Std.` : h ? `in ${h} Std. ${min % 60} Min.` : `in ${min} Min.`; };
+function addAlarm(c) {
+  const x = { id: crypto.randomUUID(), time: c.time, days: c.days || [], date: c.days?.length ? null : c.date, label: c.label || '', on: true };
+  alarms.push(x); saveAlarms(); render();
+  const at = nextRing(x);
+  toast(`⏰ Wecker ${x.time} · ${alarmDays(x)}${at ? ' – läutet ' + inTxt(at) : ''}${NA ? '' : ' (läutet nur in der Android-App)'}`, () => { alarms = alarms.filter(y => y.id !== x.id); saveAlarms(); render(); });
+}
+// Einmal-Wecker, die schon geläutet haben, schaltet die Android-App ab
+function syncFired() {
+  let ids = []; try { ids = JSON.parse(NA?.firedOnce?.() || '[]'); } catch {}
+  if (ids.length) { alarms.forEach(x => { if (ids.includes(x.id) && !x.days?.length) x.on = false; }); saveAlarms(); render(); }
+}
+let wDays = [];
+function vWecker() {
+  const list = [...alarms].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  const perm = NA?.canRing && !NA.canRing();
+  $('v-wecker').innerHTML =
+    (NA ? (perm ? `<div class="empty">Damit der Wecker auch bei gesperrtem Handy groß erscheint, einmal erlauben: <button type="button" class="btn" data-wperm>Erlauben</button></div>` : '') :
+      `<div class="empty">Läuten kann der Wecker nur in der Android-App. Hier kannst du ihn trotzdem stellen.</div>`) +
+    (list.length ? list.map(x => { const at = nextRing(x); return `<div class="alarm${x.on ? '' : ' off'}">
+      <button type="button" class="at" data-wtime="${esc(x.id)}" aria-label="Uhrzeit ändern">${esc(x.time)}</button>
+      <div class="ai"><b>${esc(x.label || 'Wecker')}</b><span>${esc(alarmDays(x))}${at ? ' · ' + inTxt(at) : ''}</span></div>
+      <input type="checkbox" class="sw" data-won="${esc(x.id)}" ${x.on ? 'checked' : ''} aria-label="Wecker an oder aus">
+      <button type="button" class="ax" data-wdel="${esc(x.id)}" aria-label="Wecker löschen">✕</button></div>`; }).join('') : '<div class="empty">Noch kein Wecker. Sag z. B. „Wecker werktags 6:30“.</div>') +
+    `<h2>Neuer Wecker</h2><form class="wnew" data-wnew><input type="time" name="t" required value="06:30" aria-label="Uhrzeit"><input name="l" placeholder="Name (optional)" aria-label="Name">
+      <div class="wd">${[1, 2, 3, 4, 5, 6, 0].map(i => `<button type="button" data-wd="${i}" class="${wDays.includes(i) ? 'on' : ''}">${WDS[i]}</button>`).join('')}</div>
+      <div class="hint">Kein Tag gewählt = läutet einmal.</div><button class="btn pri">Wecker stellen</button></form>`;
+}
+$('v-wecker').addEventListener('click', e => {
+  const b = e.target.closest('[data-wd],[data-wdel],[data-wtime],[data-wperm]'); if (!b) return;
+  if (b.dataset.wd) { const i = +b.dataset.wd; wDays = wDays.includes(i) ? wDays.filter(x => x !== i) : [...wDays, i]; b.classList.toggle('on'); return; }
+  if (b.dataset.wperm != null) return NA?.ringSettings?.();
+  const x = alarms.find(y => y.id === (b.dataset.wdel || b.dataset.wtime)); if (!x) return;
+  if (b.dataset.wdel) { const before = [...alarms]; alarms = alarms.filter(y => y !== x); saveAlarms(); render(); toast('Wecker gelöscht', () => { alarms = before; saveAlarms(); render(); }); return; }
+  const t = prompt('Neue Uhrzeit (HH:MM)', x.time); if (!t || !/^\d{1,2}[:.]\d{2}$/.test(t.trim())) return;
+  const [h, m] = t.trim().split(/[:.]/); x.time = h.padStart(2, '0') + ':' + m; x.on = true;
+  if (!x.days?.length) x.date = iso(new Date(nextRing({ ...x, date: null }) || Date.now()));
+  saveAlarms(); render();
+});
+$('v-wecker').addEventListener('change', e => {
+  const x = alarms.find(y => y.id === e.target.dataset.won); if (!x) return;
+  x.on = e.target.checked;
+  if (x.on && !x.days?.length) x.date = iso(new Date(nextRing({ ...x, date: null }) || Date.now())); // Einmal-Wecker neu: nächstes Mal
+  saveAlarms(); render();
+  const at = nextRing(x); if (at) toast(`⏰ läutet ${inTxt(at)}`);
+});
+$('v-wecker').addEventListener('submit', e => {
+  e.preventDefault(); const f = e.target, t = f.t.value; if (!t) return;
+  const x = { time: t, days: wDays, label: f.l.value.trim() };
+  x.date = wDays.length ? null : iso(new Date(nextRing({ ...x, on: true, date: null }) || Date.now()));
+  wDays = []; addAlarm(x);
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncFired(); });
 
 function vErinnerungen() {
   const now = Date.now(), all = items.map(it => ({ it, at: remindAt(it) })).filter(x => x.at && !x.it.done).sort((a, b) => a.at - b.at);
@@ -394,7 +476,7 @@ function onFolderForm(e) {
 }
 for (const id of ['v-listen', 'v-heute']) { $(id).addEventListener('click', onFolder); $(id).addEventListener('submit', onFolderForm); }
 
-function render() { header(); ({ netz: vNetz, heute: vHeute, kalender: vKalender, listen: vListen, alle: vAlle, erinnerungen: vErinnerungen })[view]?.(); }
+function render() { header(); ({ netz: vNetz, heute: vHeute, kalender: vKalender, listen: vListen, alle: vAlle, erinnerungen: vErinnerungen, wecker: vWecker })[view]?.(); }
 setInterval(header, 60000);
 
 /* ---------- Erinnerungen ---------- */
@@ -600,6 +682,7 @@ window.nativeIntent = () => {
   if (!x) return;
   if (x.kind === 'speak') return listen();
   if (x.kind === 'new') return $('q').focus();
+  if (x.kind === 'wecker') return go('wecker');
   if (x.kind === 'text') { $('q').value = x.text; preview(); return; }
   if (x.kind === 'ics' && /BEGIN:VEVENT/i.test(x.text)) return openEdit(null, { type: 'event', ...fromIcs(x.text) });
   if (x.kind === 'ics') { $('q').value = x.text.slice(0, 500); preview(); return; }
@@ -609,7 +692,7 @@ window.nativeIntent = () => {
       endDate: e && b && iso(e) !== iso(b) && !x.allDay ? iso(e) : null, endTime: e && !x.allDay ? hm(e) : null, loc: x.loc || '', notes: x.notes || '' });
   }
 };
-if (NA) { setTimeout(window.nativeIntent, 300); NA.sync(JSON.stringify(items)); }
+if (NA) { setTimeout(window.nativeIntent, 300); NA.sync(JSON.stringify(items)); NA.alarms?.(JSON.stringify(alarms)); syncFired(); }
 const p = new URLSearchParams(location.search);
 if (p.get('text') || p.get('title')) { $('q').value = [p.get('title'), p.get('text')].filter(Boolean).join(' '); preview(); }
 if (p.get('a') === 'neu') $('q').focus();

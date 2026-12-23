@@ -65,7 +65,7 @@ export function parse(s, now = new Date()) {
 // Gesprochen kommen keine Kommas an, darum wird der Ordner am Namen erkannt (auch als Pfad „Pfadfinder AK Sommerlager“).
 // Ohne Art am Anfang: null, dann gilt parse() wie bisher.
 // Erstes Wort = Art. Auch gängige Hörfehler (Notitz, To Do, Tu Du) und „Neue/Neuer …“ davor.
-const KIND = /^\s*(?:(?:neue[rsnm]?|eine?n?)\s+)?(notit?z(?:en)?|idee|t[ou][\s-]?d[ou]s?|aufgabe|termin|kalender(?:eintrag)?|erinnerung|erinnere\s+mich(?:\s+daran)?)(?=[\s,:.\-–]|$)[\s,:.\-–]*/i;
+const KIND = /^\s*(?:(?:neue[rsnm]?|eine?n?)\s+)?(notit?z(?:en)?|idee|t[ou][\s-]?d[ou]s?|aufgabe|termin|kalender(?:eintrag)?|wecker|erinnerung|erinnere\s+mich(?:\s+daran)?)(?=[\s,:.\-–]|$)[\s,:.\-–]*/i;
 const norm = x => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 // Wörter mit Zahl der Original-Wörter; einzelne Buchstaben („a k“) werden zusammengezogen.
 function toks(x) {
@@ -102,6 +102,7 @@ function fit(R, c) {
 const cap = x => x ? x[0].toUpperCase() + x.slice(1) : '';
 export function command(s, folders = [], now = new Date()) {
   const m = s.match(KIND); if (!m) return null;
+  if (/^wecker/i.test(m[1])) return alarmCmd(s.slice(m[0].length), now);
   const w = m[1].toLowerCase(), kind = /^not|^idee/.test(w) ? 'note' : /^(termin|kalender)/.test(w) ? 'event' : /^erinner/.test(w) ? 'remind' : 'task';
   let rest = s.slice(m[0].length);
   const path = f => { const out = []; for (let x = f, n = 0; x && n < 20; x = folders.find(y => y.id === x.parent), n++) out.unshift(x.name); return out; };
@@ -142,4 +143,23 @@ export function remindAt(it) {
   const [h, m] = (it.time || '09:00').split(':').map(Number), d = fromIso(it.date);
   d.setHours(h, m, 0, 0);
   return d.getTime() - it.remind * 60000;
+}
+
+// „Wecker werktags 6:30 Aufstehen“ → { type: 'alarm', time, days (0 = So … 6 = Sa), date (einmalig), label }
+const DAYS = ['sonntag', 'montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag'];
+export function alarmCmd(s, now = new Date()) {
+  let t = ' ' + s.replace(/[,!?]/g, ' ') + ' ', days = [], m;
+  const cut = re => { const x = t.match(re); if (x) t = t.replace(x[0], ' '); return x; };
+  if (cut(/\s(werktags|wochentags|unter der woche|montag bis freitag)\s/i)) days = [1, 2, 3, 4, 5];
+  else if (cut(/\s(am\s+)?wochenende\s/i)) days = [6, 0];
+  else if (cut(/\s(täglich|jeden\s+tag|immer)\s/i)) days = [0, 1, 2, 3, 4, 5, 6];
+  while (m = cut(/\s(?:jeden\s+|immer\s+)?(?:am\s+)?(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)s\s/i) || cut(/\s(?:jeden|immer)\s+(?:am\s+)?(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\s/i)) days.push(DAYS.indexOf(m[1].toLowerCase()));
+  const r = parse(t, now);
+  if (!r.time) return { type: 'alarm', time: null, days, date: null, label: r.title, sure: false };
+  let date = null;
+  if (!days.length) { // einmalig: angegebener Tag, sonst heute wenn noch nicht vorbei, sonst morgen
+    date = r.date;
+    if (!date) { const d = new Date(now), [h, mi] = r.time.split(':').map(Number); d.setHours(h, mi, 0, 0); if (d <= now) d.setDate(d.getDate() + 1); date = iso(d); }
+  }
+  return { type: 'alarm', time: r.time, days: [...new Set(days)].sort(), date, label: r.title, sure: true };
 }

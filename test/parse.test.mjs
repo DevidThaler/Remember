@@ -22,7 +22,7 @@ assert.equal(remindAt({ date: null, remind: 10 }), null);
 console.log('remind ok');
 
 // Sprachformat „Art, Ordner, Text“
-import { command } from '../parse.js';
+import { command, alarmCmd } from '../parse.js';
 const F = [{ id: 'pf', name: 'Pfadfinder', parent: null }, { id: 'so', name: 'AK Sommerlager', parent: 'pf' }, { id: 'pw', name: 'AK Preiswatten', parent: 'pf' }, { id: 'ek', name: 'Einkauf', parent: null }];
 const k = (s, exp) => { const r = command(s, F, now); assert.ok(r, s + ' -> null'); for (const x in exp) assert.deepEqual(r[x], exp[x], `${s} -> ${x}: ${JSON.stringify(r[x])}`); };
 k('Notiz, AK Sommerlager, Zelte zählen', { type: 'note', lid: 'so', title: 'Zelte zählen', sure: true });
@@ -52,6 +52,15 @@ k('Notitz Pfadfinder Ideen', { type: 'note', lid: 'pf' }); // Hörfehler im erst
 k('Neue Notiz Einkauf Butter', { type: 'note', lid: 'ek', title: 'Butter' });
 k('Neuer Termin morgen 9 Uhr Werkstatt', { type: 'event', time: '09:00' });
 assert.equal(command('Morgen 18 Uhr Kino', F, now), null);
+// Wecker (now = Di 22.12. 10:00)
+k('Wecker 6 Uhr', { type: 'alarm', time: '06:00', days: [], date: '2026-12-23' }); // schon vorbei → morgen
+k('Wecker 11:30 Pizza', { type: 'alarm', time: '11:30', date: '2026-12-22', label: 'Pizza' }); // noch heute
+k('Wecker morgen 6:30 Aufstehen', { time: '06:30', date: '2026-12-23', label: 'Aufstehen' });
+k('Wecker werktags 6 Uhr', { time: '06:00', days: [1, 2, 3, 4, 5], date: null });
+k('Wecker am Wochenende 8 Uhr', { time: '08:00', days: [0, 6] });
+k('Wecker samstags 7 Uhr Markt', { time: '07:00', days: [6], label: 'Markt' });
+k('Wecker täglich 5:45', { time: '05:45', days: [0, 1, 2, 3, 4, 5, 6] });
+k('Wecker Aufstehen', { type: 'alarm', time: null, sure: false });
 // Ohne Art: beginnt mit Datum/Tag → Kalender
 const P = (s, exp) => { const r = parse(s, now); for (const x in exp) assert.deepEqual(r[x], exp[x], `${s} -> ${x}: ${JSON.stringify(r[x])}`); };
 P('Morgen Zahnarzt', { type: 'event', date: '2026-12-23', title: 'Zahnarzt' });
