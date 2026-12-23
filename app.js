@@ -567,9 +567,24 @@ $('srv').value = cfg.server || '';
 $('pushBtn').addEventListener('click', () => {
   cfg.server = $('srv').value.trim(); cfg.token = $('srvKey').value.trim() || cfg.token; $('srvKey').value = ''; saveCfg();
   $('pushState').textContent = $('dataState').textContent = 'Verbinde …';
-  dataSync();
+  dataSync(); nexiUi();
   pushSync(true).catch(e => { $('pushState').textContent = 'Server nicht erreichbar: ' + (e.message || e); });
 });
+
+// Nexi-Meldungen (nur Android-App ab 1.4)
+function nexiUi() {
+  if (!NA?.nexiState) return;
+  $('nexiSet').hidden = false;
+  if (cfg.server && cfg.token) NA.server(cfg.server, cfg.token);
+  const s = JSON.parse(NA.nexiState());
+  $('nexiInfo').hidden = s.on; $('nexiBtn').textContent = s.on ? 'Zugriff ändern' : 'Zugriff erlauben';
+  $('nexiState').textContent = !cfg.server || !cfg.token ? 'Zuerst oben Handy und PC verbinden.' : !s.on ? 'Aus. Ist der Schalter grau: „App-Info öffnen“ → ⋮ oben rechts → „Eingeschränkte Einstellungen zulassen“, dann nochmal.' :
+    'An.' + (s.last ? ` Zuletzt gesendet ${new Date(s.last).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}.` : ' Noch keine Zahlung gesendet.') + (s.waiting ? ` ${s.waiting} warten${s.error ? ': ' + s.error : ''}.` : '');
+}
+$('nexiBtn').addEventListener('click', () => NA.nexiSettings());
+$('nexiInfo').addEventListener('click', () => NA.appSettings());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) nexiUi(); });
+nexiUi();
 
 /* ---------- Bearbeiten (TimeTree-Stil, alles von Hand) ---------- */
 let cur = null, draft = null;

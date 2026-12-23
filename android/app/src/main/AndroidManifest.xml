@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
@@ -64,6 +65,11 @@
     <service android:name=".WidgetService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false" />
 
     <receiver android:name=".Reminders" android:exported="false" />
+    <!-- Kartenzahlungen aus Nexi-Meldungen für die Finanz-App -->
+    <service android:name=".Nexi" android:exported="true" android:label="Remember – Nexi-Zahlungen" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+      <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+    </service>
+    <service android:name=".Nexi$Send" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
     <service android:name=".AlarmService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
     <activity android:name=".AlarmActivity" android:exported="false" android:showWhenLocked="true" android:turnScreenOn="true"
         android:launchMode="singleInstance" android:excludeFromRecents="true" android:theme="@style/Theme.Remember" />

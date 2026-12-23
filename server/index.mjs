@@ -13,6 +13,7 @@ const db = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : {};
 if (!db.vapid) db.vapid = generateVAPIDKeys();
 if (!db.token) db.token = crypto.randomBytes(9).toString('base64url');
 db.devices ||= {};
+const NEXI = process.env.NEXI_FILE; // Datei der Finanz-App für Nexi-Meldungen; ohne Angabe ist der Weg aus
 const persist = () => fs.writeFileSync(FILE, JSON.stringify(db));
 persist();
 const shared = fs.existsSync(SHARED) ? JSON.parse(fs.readFileSync(SHARED, 'utf8')) : { id: crypto.randomUUID(), rev: 0, e: {} };
@@ -51,6 +52,24 @@ const server = http.createServer((req, res) => {
       const { dirty, ...r } = out;
       try { if (dirty) persistShared(); } catch (e) { console.error('speichern', e.message); return send(res, 500, { error: 'Server kann nicht speichern' }); }
       send(res, 200, r);
+    });
+    return;
+  }
+  // Kartenzahlung aus einer Nexi-Meldung: nur anhängen, gelesen und gedeutet wird in der Finanz-App.
+  if (req.method === 'POST' && u.pathname === '/nexi') {
+    if (!NEXI) return send(res, 404, { error: 'Nicht eingerichtet' });
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', c => { body += c; if (body.length > 1e4) req.destroy(); });
+    req.on('end', () => {
+      let m; try { m = JSON.parse(body); } catch { m = null; }
+      if (!/^[0-9a-f]{16}$/.test(m?.id) || !Number.isSafeInteger(m.at) || Math.abs(m.at) > 8e15 || typeof m.text !== 'string') return send(res, 400, { error: 'Ungültige Daten' });
+      try {
+        const old = fs.existsSync(NEXI) ? fs.readFileSync(NEXI, 'utf8') : '';
+        if (old.length > 5e6) return send(res, 507, { error: 'Datei voll' });
+        if (!old.includes(`{"id":"${m.id}"`)) fs.appendFileSync(NEXI, JSON.stringify({ id: m.id, at: m.at, title: String(m.title || '').slice(0, 200), text: m.text.slice(0, 1000) }) + '\n', { mode: 0o600 });
+      } catch (e) { console.error('nexi', e.message); return send(res, 500, { error: 'Server kann nicht speichern' }); }
+      send(res, 200, { ok: true });
     });
     return;
   }

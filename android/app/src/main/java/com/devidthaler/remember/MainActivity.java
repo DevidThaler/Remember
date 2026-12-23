@@ -158,6 +158,24 @@ public class MainActivity extends Activity {
       runOnUiThread(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName()))); } catch (Exception e) {
         startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } });
     }
+    @JavascriptInterface public void server(String url, String token) { // gleicher Server wie der Abgleich, für Nexi-Meldungen
+      Nexi.prefs(MainActivity.this).edit().putString("server", url.replaceAll("/+$", "")).putString("token", token).apply();
+      Nexi.schedule(MainActivity.this);
+    }
+    @JavascriptInterface public String nexiState() {
+      String on = android.provider.Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+      android.content.SharedPreferences p = Nexi.prefs(MainActivity.this);
+      try {
+        return new JSONObject().put("on", on != null && on.contains(getPackageName() + "/")).put("waiting", Nexi.queue(MainActivity.this).length())
+            .put("last", p.getLong("last", 0)).put("error", p.getString("error", "")).toString();
+      } catch (Exception e) { return "{}"; }
+    }
+    @JavascriptInterface public void nexiSettings() {
+      runOnUiThread(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); } catch (Exception ignored) {} });
+    }
+    @JavascriptInterface public void appSettings() {
+      runOnUiThread(() -> startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+    }
     @JavascriptInterface public String pending() { String p = pending; pending = null; return p; }
     @JavascriptInterface public void listen() {
       runOnUiThread(() -> {

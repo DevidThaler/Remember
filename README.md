@@ -16,3 +16,6 @@ Beim ersten Start legt er `data.json` mit Schlüsseln an (nicht ins Repo, steht 
 
 ## Abgleich zwischen Geräten
 `sync.js` (App) und `server/sync.mjs` (Server01, `POST /data`, gleicher Schlüssel wie Push). Jeder Eintrag, Ordner, Wecker und jedes Label wird einzeln abgeglichen. Ändern zwei Geräte denselben Eintrag, gilt der spätere Abgleich; eine Änderung schlägt ein Löschen. Die Daten liegen in `server/shared.json` (nicht im Repo). Test: `node test/sync.test.mjs`.
+
+## Nexi-Zahlungen (Android ab 1.4)
+`Nexi.java` liest Meldungen der Nexi-App mit einem Betrag und schickt sie an `POST /nexi`. Der Server hängt sie an die Datei aus `NEXI_FILE` an (ohne die Variable ist der Weg aus). Gedeutet wird in der Finanz-App.
