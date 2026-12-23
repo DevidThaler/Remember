@@ -573,8 +573,11 @@ $('pushBtn').addEventListener('click', () => {
 
 // Nexi-Meldungen (nur Android-App ab 1.4)
 function nexiUi() {
-  if (!NA?.nexiState) return;
-  $('nexiSet').hidden = false;
+  if (!NA?.nexiState) { // Browser oder alte App: sagen, was fehlt
+    $('nexiBtn').hidden = $('nexiInfo').hidden = true; $('nexiGet').hidden = false;
+    $('nexiState').textContent = NA ? 'Deine Android-App ist zu alt. Lade Version 1.4 und installiere sie drüber, deine Einträge bleiben.' : 'Das geht nur in der Android-App ab Version 1.4, nicht im Browser.';
+    return;
+  }
   if (cfg.server && cfg.token) NA.server(cfg.server, cfg.token);
   const s = JSON.parse(NA.nexiState());
   $('nexiInfo').hidden = s.on; $('nexiBtn').textContent = s.on ? 'Zugriff ändern' : 'Zugriff erlauben';
