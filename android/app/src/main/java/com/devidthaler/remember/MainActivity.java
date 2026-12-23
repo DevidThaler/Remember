@@ -63,6 +63,9 @@ public class MainActivity extends Activity {
       }
     });
     web.setWebChromeClient(new WebChromeClient() {
+      @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+        android.util.Log.i("RememberWeb", m.message() + " @" + m.lineNumber()); return true;
+      }
       @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
         if (fileCb != null) fileCb.onReceiveValue(null);
         fileCb = cb;
@@ -80,6 +83,9 @@ public class MainActivity extends Activity {
   @Override protected void onNewIntent(Intent i) {
     super.onNewIntent(i); setIntent(i); take(i);
     if (pending != null) web.evaluateJavascript("window.nativeIntent && window.nativeIntent()", null);
+    // Nur in Test-Builds: JavaScript von außen ausführen
+    if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 && i.getStringExtra("js") != null)
+      web.evaluateJavascript(i.getStringExtra("js"), v -> android.util.Log.i("RememberWeb", "js=" + v));
   }
 
   @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
@@ -137,6 +143,7 @@ public class MainActivity extends Activity {
   /** Von der Web-App aus aufrufbar (window.RememberAndroid). */
   final class Bridge {
     @JavascriptInterface public void sync(String json) {
+      android.util.Log.i("RememberWeb", "sync " + json.length());
       Store.save(MainActivity.this, json);
       Reminders.schedule(MainActivity.this);
       WidgetProvider.refresh(MainActivity.this);

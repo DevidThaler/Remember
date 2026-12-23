@@ -54,10 +54,12 @@ final class Store {
     }
     Collections.sort(out, (x, y) -> {
       int r = x.date.compareTo(y.date); if (r != 0) return r;
-      return (x.time == null ? "99" : x.time).compareTo(y.time == null ? "99" : y.time);
+      return key(x).compareTo(key(y)); // ganztägige Termine zuerst, dann Uhrzeit, To-dos ohne Zeit zuletzt
     });
     return out;
   }
+
+  private static String key(Entry e) { return e.time != null ? e.time : "event".equals(e.type) ? " " : "99"; }
 
   private static Entry entry(JSONObject it, LocalDate d, boolean overdue) {
     Entry e = new Entry(); e.id = it.optString("id"); e.title = it.optString("title"); e.type = it.optString("type");

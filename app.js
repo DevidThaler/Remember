@@ -69,6 +69,10 @@ function preview() {
 $('addForm').addEventListener('submit', e => { e.preventDefault(); submit($('q').value); });
 $('q').addEventListener('input', preview);
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('addForm').requestSubmit(); } });
+// Android-Tastaturen schicken oft kein Enter-keydown, sondern nur einen Zeilenumbruch: auch der schickt ab.
+let shiftDown = false;
+$('q').addEventListener('keydown', e => shiftDown = e.shiftKey);
+$('q').addEventListener('beforeinput', e => { if (/^insert(LineBreak|Paragraph)$/.test(e.inputType) && !shiftDown) { e.preventDefault(); $('addForm').requestSubmit(); } });
 
 /* ---------- Sprache ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
